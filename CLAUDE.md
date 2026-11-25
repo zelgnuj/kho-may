@@ -1,0 +1,48 @@
+# Camera Cabinet (kho-may)
+
+PWA quản lý bộ sưu tập máy ảnh film của Lâm. Production: https://kho-may.vercel.app (Vercel, tự deploy khi push `main`). README.md có chi tiết tính năng, ROADMAP.md có việc để sau.
+
+## Làm việc với chủ dự án
+
+- Trả lời bằng tiếng Việt, ngắn, thẳng; ít chữ thừa.
+- Không bao giờ hỏi xin API key, token, mật khẩu trong chat. Secret chỉ nằm trong Vercel env vars, do chủ dự án tự đặt.
+- Hành động xoá/ghi đè dữ liệu người dùng (IndexedDB, Supabase, file) phải hỏi trước.
+- Mỗi thay đổi: build → test → commit → push `main` → xem CI (`gh run list -L 1`) và deploy Vercel.
+
+## Stack
+
+- React 18 + Vite 5 + TypeScript, `vite-plugin-pwa` (Workbox). Không framework UI; CSS ở `src/styles.css`, chỉ có theme tối.
+- Dữ liệu chính nằm trên máy: Dexie (IndexedDB) DB `kho-may`, schema ở `src/db.ts`. Thêm bảng/chỉ mục → tăng version Dexie.
+- Đồng bộ tuỳ chọn qua Supabase (`src/lib/sync.ts`, migration `supabase/migrations`). App phải mở được khi Supabase chậm/tạm dừng (gói free tự dừng sau ~1 tuần không dùng): không bao giờ chặn giao diện chờ máy chủ.
+- API serverless trên Vercel ở `api/`:
+  - `price.ts`: tra giá (CompSniper → eBay Browse API bằng app token → Claude dự phòng). Env: `COMPSNIPER_API_KEY`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `PRICE_TOKEN`.
+  - `contribute.ts`: đóng góp mẫu máy vào thư viện (ghi lên GitHub, `GITHUB_BRANCH`). Có thể có commit từ xa chen vào → luôn `git pull --rebase` trước khi push.
+  - `image.ts`: proxy ảnh.
+- Client env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+
+## Quy ước code
+
+- Chuỗi giao diện viết tiếng Việt trong `tx("…")`; bản tiếng Anh ở `src/i18n/en.ts`. Thêm/sửa chuỗi → thêm key vào `en.ts`. CI chạy `node scripts/i18n-extract.mjs` và fail nếu thiếu (`--missing` để liệt kê).
+- Tiền: lưu số nguyên VND (giá mua có thể kèm `purchaseCurrency`). Ô nhập tiền dùng `MoneyInput` (`src/components/ui.tsx`) + `parseMoney`, gõ số nguyên, không có quy ước "4,5 = 4,5 triệu".
+- Font tự host qua `@fontsource` (`src/fonts.ts`), không gọi Google Fonts.
+- Thư viện mẫu máy: `data/*.json` → `scripts/build-catalog.mjs` sinh `src/generated/catalog.json` (chạy tự động trước `dev`/`build`). Ảnh mẫu chỉ nhận file Wikimedia Commons.
+- Tách nền ảnh (ảnh chia sẻ): chạy trên máy người dùng bằng onnxruntime-web (wasm) trong Web Worker (`src/workers/cutout.worker.ts`, `src/lib/cutout.ts`). Mô hình u2netp có sẵn; ISNet (~179 MB, `public/models/isnet/part-*.bin`) người dùng tự tải trong Cài đặt → lưu IndexedDB. WebGPU hiện lỗi trong worker, đừng bật lại khi chưa thử kỹ.
+- Ảnh chia sẻ vẽ bằng canvas ở `src/lib/shareCard.ts`; đo chữ bằng `actualBoundingBoxAscent` để dấu tiếng Việt không chồng dòng.
+
+## Lệnh
+
+```bash
+npm ci
+npm run dev                      # chạy local
+npm run build                    # tsc -b + vite build (tự sinh catalog)
+npm test                         # unit test (node --test)
+node scripts/i18n-extract.mjs    # kiểm tra đủ bản dịch
+npm run test:e2e                 # Playwright, chạy trên bản build (build trước)
+npx playwright test tests/e2e/film.spec.ts -g "tên test"
+```
+
+E2E dùng `tests/e2e/helpers.ts` (`mockApis`, `importSample`, `idb`) và `fakeSupabase.ts`. Test mới cho mỗi luồng thay đổi. Khi sửa giao diện, chụp màn hình bằng một spec tạm (xoá sau khi xem) để soi bằng mắt ở khổ điện thoại.
+
+## Commit
+
+- Message tiếng Anh, dòng đầu ngắn, thân giải thích vì sao.

@@ -1,3 +1,4 @@
+import { cameraMatches } from '../lib/search';
 import { BackupReminder } from '../components/Backup';
 import { loanStatus } from '../lib/loans';
 import { useMemo, useState } from 'react';
@@ -80,12 +81,7 @@ export default function Collection() {
   }, [all, owned]);
 
   const items = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const list = all.filter((c) => match(c, filter)).filter((c) => {
-      if (!needle) return true;
-      return [c.brand, c.model, c.mount, c.serial, c.notes, c.tags.join(' '), c.film?.stock ?? '', TYPE_LABEL[c.type], lensLabel(c.lens) ?? '', isZoom(c.lens) ? 'zoom' : '']
-        .join(' ').toLowerCase().includes(needle);
-    });
+    const list = all.filter((c) => match(c, filter) && cameraMatches(c, q));
     const sk = SORTS[sortIdx].k;
     list.sort((a, b) => {
       if (sk === 'value') return (b.marketValue ?? -1) - (a.marketValue ?? -1);

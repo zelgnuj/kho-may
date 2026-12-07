@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router-dom';
 import type { Camera, Currency } from '../db';
 import { formatMoneyInput, normalizeMoneyInput, valueParts } from '../lib/format';
@@ -48,9 +49,11 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = prev; };
   }, [open]);
+  const vv = useVisualViewport(open);
   if (!open) return null;
-  return (
-    <div className="sheet-backdrop" onClick={onClose}>
+  // Gắn thẳng vào <body>: sheet mở từ thanh dưới (có backdrop-filter) sẽ không bị kẹt trong khung của thanh đó
+  return createPortal(
+    <div className="sheet-backdrop" onClick={onClose} style={vv ? { top: vv.top, height: vv.height, bottom: 'auto', '--vvh': `${vv.height}px` } as React.CSSProperties : undefined}>
       <div className={'sheet' + (tall ? ' tall' : '')} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{title}</h2>
@@ -58,8 +61,31 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
+}
+
+/**
+ * iPhone: bàn phím mở thì không làm nhỏ khung trang (100dvh giữ nguyên) mà đẩy cả trang lên,
+ * khiến sheet bị che đầu/che ô tìm. Bám theo vùng còn nhìn thấy (visualViewport) để sheet luôn nằm trên bàn phím.
+ */
+function useVisualViewport(active: boolean) {
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!active || !v) return;
+    const update = () => {
+      // Chỉ can thiệp khi vùng nhìn thấy thật sự nhỏ hơn cửa sổ (bàn phím đang mở)
+      const shrunk = window.innerHeight - v.height > 80;
+      setBox(shrunk ? { top: v.offsetTop, height: v.height } : null);
+    };
+    update();
+    v.addEventListener('resize', update);
+    v.addEventListener('scroll', update);
+    return () => { v.removeEventListener('resize', update); v.removeEventListener('scroll', update); setBox(null); };
+  }, [active]);
+  return box;
 }
 
 /** Ảnh bìa của máy, hoặc hình vẽ theo loại máy nếu chưa có ảnh */

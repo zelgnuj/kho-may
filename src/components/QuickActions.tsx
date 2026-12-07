@@ -1,3 +1,4 @@
+import { cameraMatches } from '../lib/search';
 import { useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { addPhotos, useCameras, type Camera } from '../db';
@@ -99,15 +100,14 @@ function CameraChooser({ open, title, onClose, onPick, extra, filmOnly, showLoan
   const cams = useCameras();
   const [q, setQ] = useState('');
   const list = useMemo(() => {
-    const k = q.trim().toLowerCase();
     return (cams ?? [])
       .filter((c) => c.status === 'owned' && (!filmOnly || c.type !== 'DIG'))
-      .filter((c) => !k || `${c.brand} ${c.model}`.toLowerCase().includes(k))
+      .filter((c) => cameraMatches(c, q))
       .sort((a, b) => (b.lastViewedAt ?? 0) - (a.lastViewedAt ?? 0) || b.updatedAt - a.updatedAt);
   }, [cams, q, filmOnly]);
   return (
     <Sheet open={open} onClose={() => { setQ(''); onClose(); }} title={title} tall>
-      <label className="search" style={{ flex: 'none' }}>
+      <label className="search sheet-search">
         <IconSearch size={18} />
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Tìm máy…")} aria-label={tx("Tìm máy trong kho")} />
       </label>

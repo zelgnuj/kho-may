@@ -576,6 +576,36 @@
         "name": "Nikon AF600 instruction manual",
         "url": "https://www.manualslib.com/manual/1233403/Nikon-Af600.html?page=6"
       }
+    },
+    {
+      "id": "rollei-35",
+      "action": "edit",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "body": {
+          "measurements": [
+            {
+              "width_mm": 97,
+              "height_mm": 60,
+              "depth_mm": 32
+            }
+          ],
+          "weights": [
+            {
+              "g": 370
+            }
+          ]
+        },
+        "text_vi": {
+          "exposure": "Phơi sáng thủ công, đo sáng tế bào quang điện CdS.",
+          "note": "Máy ảnh cơ học khổ 35mm nhỏ gọn nhất thế giới khi ra mắt năm 1966, sử dụng ống kính Carl Zeiss Tessar 40mm f/3.5."
+        },
+        "commons_file": "Rollei 35 Camera (7169624013).jpg"
+      },
+      "source": {
+        "name": "Cơ bản"
+      }
     }
   ]
 }

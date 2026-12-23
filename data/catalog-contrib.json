@@ -543,6 +543,26 @@
         "name": "Ricoh Imaging Film Camera Archive",
         "url": "https://www.ricoh-imaging.co.jp/japan/products/ricoh-filmcamera/cameralist/FF-70.html"
       }
+    },
+    {
+      "id": "pentax-pc35af",
+      "action": "edit",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "sample_image": {
+          "url": "https://live.staticflickr.com/8303/29268759123_757587de17_b.jpg",
+          "page": "https://www.flickr.com/photos/25797459@N06/29268759123",
+          "artist": "zaphad1",
+          "license": "CC BY 2.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+          "provider": "Flickr"
+        }
+      },
+      "source": {
+        "name": "Pentax instruction manual",
+        "url": "https://www.cameramanuals.org/pentax_p%26s/pentax_p%26s_pc35_af.pdf"
+      }
     }
   ]
 }

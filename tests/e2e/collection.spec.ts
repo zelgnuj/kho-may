@@ -305,7 +305,14 @@ test('Gemini không tra được web: vẫn điền sẵn nhưng cảnh báo, kh
   await page.getByRole('button', { name: /Tìm thông số & thêm vào thư viện/ }).click();
   await expect(page.getByLabel('Năm ra mắt')).toHaveValue('1994');
   await expect(page.locator('.ai-panel')).toContainText('không tra được web');
-  await expect(page.getByLabel('Tên nguồn')).toHaveValue('');
+  await expect(page.getByLabel('Tên nguồn')).toHaveValue('Kiến thức chung');
+  await expect(page.getByLabel(/Bạn sửa gì/)).toHaveValue('');
+  // chưa có mã đóng góp: lưu trên máy, bảng giữ mở và nói rõ lý do
   await page.getByRole('button', { name: 'Lưu đóng góp' }).click();
-  await expect(page.getByText(/Ghi nguồn giúp mình/)).toBeVisible();
+  await expect(page.locator('.save-err')).toContainText('Chưa nhập mã đóng góp trong Cài đặt');
+  await expect.poll(async () => {
+    const rows = await idb<{ key: string; value: { c: { source: { name?: string }; note?: string } }[] }>(page, 'settings');
+    const c = rows.find((r) => r.key === 'catalogContrib')?.value?.[0]?.c;
+    return c ? [c.source.name, c.note ?? null] : null;
+  }).toEqual(['Kiến thức chung', null]);
 });

@@ -60,6 +60,7 @@ export default async function handler(req: any, res: any) {
   // Đọc → thêm → ghi; thử lại một lần nếu file vừa bị thay đổi (409)
   for (let attempt = 0; attempt < 2; attempt++) {
     const cur = await gh(`/repos/${repo}/contents/${PATH}?ref=${branch}`, token);
+    if (cur.status === 401 || cur.status === 403) return res.status(502).json({ error: 'GITHUB_TOKEN trên Vercel đã hết hạn hoặc thiếu quyền. Tạo token mới (quyền Contents: Read and write cho repo) rồi cập nhật biến này trên Vercel.' });
     if (!cur.ok) return res.status(502).json({ error: `Không đọc được ${PATH} (${cur.status})` });
     const json = JSON.parse(Buffer.from(cur.data.content, 'base64').toString('utf8'));
     const list: any[] = json.contributions ?? [];

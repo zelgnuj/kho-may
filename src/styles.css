@@ -509,3 +509,7 @@ button.nav-add { border: 0; cursor: pointer; }
 .pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; display: block; }
 .pic span { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pic.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); color: var(--text); }
+
+.save-err { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; border: 1px solid rgba(232, 163, 61, .45); background: rgba(232, 163, 61, .07); font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.save-err b { color: var(--text); font-weight: 600; }
+.save-err .btn { align-self: flex-start; margin-top: 4px; }

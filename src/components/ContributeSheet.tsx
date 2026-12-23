@@ -87,6 +87,7 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
   };
   const [f, setF] = useState(init);
   const [busy, setBusy] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   // Tra web (Gemini): những ô AI điền được tô viền để người dùng biết cần xem lại
   const [ai, setAi] = useState<{ state: 'idle' | 'busy' | 'done' | 'none' | 'error'; msg?: string; r?: SpecLookup; filled: Set<string> }>({ state: 'idle', filled: new Set() });
   const [aliases, setAliases] = useState<string[]>([]);
@@ -120,10 +121,12 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
           if (val && (isAdd || !String(p[k]).trim())) { next[k] = val; filled.add(k); }
         });
         const src = (r.sources ?? []).find((x) => !/vertexaisearch|google\.com\/url/.test(x.url)) ?? r.sources?.[0];
-        if (r.grounded !== false && src && !p.srcUrl.trim() && !p.srcName.trim()) {
-          next.srcName = tx("{0} (tra bằng AI)", src.name); next.srcUrl = src.url; filled.add('srcName'); filled.add('srcUrl');
+        if (!p.srcUrl.trim() && !p.srcName.trim()) {
+          // Có trang nguồn thật thì ghi trang đó; không có thì là kiến thức chung (thông số máy công khai, không của riêng ai)
+          if (r.grounded !== false && src) { next.srcName = src.name; next.srcUrl = src.url; filled.add('srcUrl'); }
+          else next.srcName = tx("Kiến thức chung");
+          filled.add('srcName');
         }
-        if (!p.why.trim()) next.why = r.grounded === false ? tx("Điền sẵn bằng Gemini (không tra web), đã đối chiếu nguồn") : tx("Điền sẵn bằng Gemini + Google Search, đã xem lại");
         return next;
       });
       setAliases(r.aliases ?? []);
@@ -210,8 +213,9 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
     setBusy(true);
     const r = await submitContribution(c);
     setBusy(false);
-    toast(r.state === 'synced' ? tx("Đã gửi đóng góp — thư viện sẽ cập nhật sau ~1 phút") : tx("Đã lưu trên máy. Chưa gửi: {0}", r.error));
-    onClose();
+    if (r.state === 'synced') { toast(tx("Đã gửi đóng góp — thư viện sẽ cập nhật sau ~1 phút")); onClose(); return; }
+    // Chưa gửi được: giữ bảng mở và hiện rõ lý do (toast biến mất quá nhanh để đọc)
+    setSaveErr(r.error ?? '');
   };
 
   const input = (label: string, k: keyof typeof init, ph = '', mono = false, mode: 'text' | 'decimal' = 'text') => (
@@ -237,7 +241,7 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
               {' · '}{ai.r.confidence === 'high' ? tx("độ tin cậy cao") : ai.r.confidence === 'medium' ? tx("độ tin cậy vừa") : tx("độ tin cậy thấp")}
             </span>
             {ai.r.grounded === false
-              ? <span className="warn" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("Lần này Gemini không tra được web (gói miễn phí bị giới hạn), số liệu là theo hiểu biết sẵn của AI, chưa có nguồn. Kiểm tra kỹ và tự ghi nguồn thật trước khi lưu.")}</span>
+              ? <span className="warn" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("Lần này Gemini không tra được web (gói miễn phí bị giới hạn), số liệu là theo hiểu biết sẵn của AI. Xem lại các ô viền cam trước khi lưu.")}</span>
               : <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("AI có thể sai. Đối chiếu với nguồn trước khi lưu.")}</span>}
             {!!ai.r.sources?.length && (
               <span className="ai-sources">{ai.r.sources.map((x, i) => <a key={x.url + i} href={x.url} target="_blank" rel="noreferrer">{x.name}</a>)}</span>
@@ -306,7 +310,16 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
         <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("Đang dùng lại nguồn lần trước. Lấy từ chỗ khác thì sửa ở trên.")}</span>
       )}
       {input(tx("Bạn sửa gì? (không bắt buộc)"), 'why', tx("vd: sửa pin theo sách hướng dẫn"))}
-      <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? tx("Đang gửi…") : tx("Lưu đóng góp")}</button>
+      {saveErr != null ? (
+        <div className="save-err" role="alert">
+          <b>{tx("Đã lưu trên máy này, nhưng chưa gửi lên thư viện chung.")}</b>
+          <span>{saveErr}</span>
+          <span className="muted">{tx("App sẽ tự gửi lại lần sau khi mở. Thông số vẫn hiện ngay trên máy này.")}</span>
+          <button type="button" className="btn secondary small" onClick={onClose}>{tx("Đóng")}</button>
+        </div>
+      ) : (
+        <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? tx("Đang gửi…") : tx("Lưu đóng góp")}</button>
+      )}
     </Sheet>
   );
 }

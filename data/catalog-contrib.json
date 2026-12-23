@@ -563,6 +563,19 @@
         "name": "Pentax instruction manual",
         "url": "https://www.cameramanuals.org/pentax_p%26s/pentax_p%26s_pc35_af.pdf"
       }
+    },
+    {
+      "id": "nikon-af600",
+      "action": "edit",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "commons_file": "Nikon AF600-1709.jpg"
+      },
+      "source": {
+        "name": "Nikon AF600 instruction manual",
+        "url": "https://www.manualslib.com/manual/1233403/Nikon-Af600.html?page=6"
+      }
     }
   ]
 }

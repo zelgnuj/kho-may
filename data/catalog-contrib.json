@@ -289,6 +289,71 @@
         "name": "Common"
       },
       "note": "Common"
+    },
+    {
+      "id": "fujifilm-cardia-mini-tiara",
+      "action": "add",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "brand": "Fujifilm",
+        "model": "Cardia Mini Tiara",
+        "release": {
+          "year": 1995
+        },
+        "camera_type": "compact",
+        "media": "film",
+        "film": {
+          "format": "135",
+          "iso_min": 50,
+          "iso_max": 3200
+        },
+        "lens": {
+          "kind": "built_in",
+          "configurations": [
+            {
+              "role": "taking_lens",
+              "focal_length_min_mm": 28,
+              "focal_length_max_mm": 28,
+              "max_aperture_wide_f": 3.5,
+              "max_aperture_tele_f": 3.5,
+              "elements": 4,
+              "groups": 4
+            }
+          ]
+        },
+        "shutter": {
+          "slowest_s": 2,
+          "fastest_s": 0.0022222222222222222
+        },
+        "body": {
+          "measurements": [
+            {
+              "width_mm": 99.8,
+              "height_mm": 60,
+              "depth_mm": 31.5
+            }
+          ],
+          "weights": [
+            {
+              "g": 140
+            }
+          ]
+        },
+        "text_vi": {
+          "focus": "Lấy nét tự động hồng ngoại, gần nhất 0,35 m",
+          "exposure": "Tự động hoàn toàn (program auto-exposure)",
+          "battery": "1 × CR123A",
+          "note": "Máy ảnh compact cao cấp thân nhôm siêu nhỏ gọn, trang bị ống kính góc rộng 28mm f/3.5 sắc nét và chế độ chụp siêu cận cảnh 0.35m."
+        },
+        "aliases": [
+          "Fujifilm Tiara",
+          "Fujifilm DL Super Mini"
+        ]
+      },
+      "source": {
+        "name": "Common"
+      }
     }
   ]
 }

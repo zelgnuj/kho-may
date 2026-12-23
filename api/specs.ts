@@ -5,9 +5,11 @@
  *
  * Biến môi trường trên Vercel:
  *   GEMINI_API_KEY — bắt buộc (Google AI Studio, gói miễn phí dùng được)
- *   GEMINI_MODEL   — tùy chọn, mặc định gemini-2.5-flash
+ *   GEMINI_MODEL   — tùy chọn, mặc định gemini-3.5-flash-lite (Google ngừng model cũ thì tự chuyển sang model họ gợi ý)
  *   PRICE_TOKEN    — tùy chọn; nếu đặt, app phải gửi đúng mã này trong header x-kho-token (chống người lạ dùng hết hạn mức)
  */
+
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 
 const KINDS = ['compact', 'rangefinder', 'slr', 'half', 'tlr', 'instant', 'dig-compact', 'dig-mirrorless', 'dig-slr', 'dig-rangefinder'];
 
@@ -66,8 +68,7 @@ export default async function handler(req: any, res: any) {
   if (!brand || !model) return res.status(400).json({ error: 'Thiếu hãng hoặc tên mẫu' });
 
   try {
-    const name = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
+    const call = (name: string) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
@@ -76,7 +77,13 @@ export default async function handler(req: any, res: any) {
         generationConfig: { temperature: 0.1, maxOutputTokens: 4096 }
       })
     });
-    const data = await r.json();
+    let r = await call(process.env.GEMINI_MODEL || DEFAULT_MODEL);
+    let data = await r.json();
+    // Google ngừng một model thì báo kèm tên model thay thế ("…please use models/gemini-x…") → thử lại một lần với model đó
+    if (!r.ok) {
+      const next = String(data?.error?.message ?? '').match(/use\s+models\/([a-z0-9.\-]+)/i)?.[1];
+      if (next && /no longer available|deprecated|not found|not supported/i.test(data?.error?.message ?? '')) { r = await call(next); data = await r.json(); }
+    }
     if (r.status === 429) return res.status(429).json({ error: 'Hết lượt tra miễn phí hôm nay của Gemini — thử lại sau' });
     if (!r.ok) throw new Error(data?.error?.message ?? `Gemini API lỗi ${r.status}`);
     const cand = data?.candidates?.[0];

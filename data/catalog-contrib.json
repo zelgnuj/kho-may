@@ -503,6 +503,26 @@
         "name": "Yashica instruction manual",
         "url": "https://www.cameramanuals.org/yashica_pdf/yashica_electro_35_gx.pdf"
       }
+    },
+    {
+      "id": "canon-canonet-ql17-giii",
+      "action": "edit",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "sample_image": {
+          "url": "https://live.staticflickr.com/65535/51489914233_ced8818c46_b.jpg",
+          "page": "https://www.flickr.com/photos/44124392764@N01/51489914233",
+          "artist": "Jack Baty",
+          "license": "CC BY-SA 2.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+          "provider": "Flickr"
+        }
+      },
+      "source": {
+        "name": "Canon Camera Museum",
+        "url": "https://global.canon/en/c-museum/product/film84.html"
+      }
     }
   ]
 }

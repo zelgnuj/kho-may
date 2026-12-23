@@ -950,9 +950,7 @@ export const en: Record<string, string> = {
   "Ảnh mẫu": "Sample photo",
   "Đang tìm ảnh…": "Finding photos…",
   "Tìm lại": "Search again",
-  "Chọn ảnh từ Wikimedia Commons": "Pick a photo from Wikimedia Commons",
   "Ảnh mẫu tìm được": "Photos found",
-  "Chưa có ảnh nào trên Commons mang đúng tên mẫu này. Có thể dán tên file hoặc link ảnh Commons ở dưới.": "No Commons photo has this exact model name yet. You can paste a Commons file name or link below.",
   "Không tải được danh sách ảnh": "Couldn't load photos",
   "Hoặc dán tên file / link ảnh trên Wikimedia Commons": "Or paste a Wikimedia Commons file name / link",
   "✦ Tìm thông số & ảnh mẫu": "✦ Find specs & sample photo",
@@ -964,4 +962,6 @@ export const en: Record<string, string> = {
   "Lần này Gemini không tra được web (gói miễn phí bị giới hạn), số liệu là theo hiểu biết sẵn của AI. Xem lại các ô viền cam trước khi lưu.": "Gemini couldn't search the web this time (free tier limit), so these values come from the AI's own knowledge. Review the orange fields before saving.",
   "Đã lưu trên máy này, nhưng chưa gửi lên thư viện chung.": "Saved on this device, but not sent to the shared library yet.",
   "App sẽ tự gửi lại lần sau khi mở. Thông số vẫn hiện ngay trên máy này.": "The app will retry next time it opens. The specs already show on this device.",
+  "Tìm ảnh mẫu (Commons, Flickr…)": "Find a sample photo (Commons, Flickr…)",
+  "Chưa tìm thấy ảnh giấy phép tự do nào mang đúng tên mẫu này (đã tìm Wikimedia Commons và Openverse/Flickr). Có thể dán tên file hoặc link ảnh Commons ở dưới.": "No freely licensed photo with this exact model name yet (searched Wikimedia Commons and Openverse/Flickr). You can paste a Commons file name or link below.",
 };

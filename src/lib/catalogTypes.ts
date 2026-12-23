@@ -59,6 +59,8 @@ export interface CatalogModel {
   text_vi?: Partial<Record<'focus' | 'exposure' | 'shutter' | 'battery' | 'iso' | 'note', string>>;
   /** Ảnh mẫu trên Wikimedia Commons (tên file), ưu tiên hơn ảnh lấy theo Wikidata */
   commons_file?: string;
+  /** Ảnh mẫu từ nguồn khác Commons (Openverse: Flickr…), giấy phép CC BY / BY-SA / CC0 / PD, kèm ghi công */
+  sample_image?: { url: string; page: string; artist: string; license: string; licenseUrl?: string; provider: string };
   contributions?: ContributionMeta[];
 }
 

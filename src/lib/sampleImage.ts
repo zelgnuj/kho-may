@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { db } from '../db';
 import type { CatalogModel } from './catalogTypes';
 
-export interface SampleImage { url: string; page: string; artist: string; license: string; licenseUrl?: string }
+export interface SampleImage { url: string; page: string; artist: string; license: string; licenseUrl?: string; provider?: string }
 
 const memory = new Map<string, SampleImage | null>();
 const inflight = new Map<string, Promise<SampleImage | null>>();
 const DAY = 86400000;
 
 export async function fetchImage(m: CatalogModel): Promise<SampleImage | null> {
+  // Ảnh người dùng đã chọn từ Openverse: có sẵn đủ thông tin, không cần hỏi máy chủ
+  if (m.sample_image?.url && !m.commons_file) return { ...m.sample_image };
   const key = `img:${m.id}:${m.commons_file ?? ''}`;
   if (memory.has(key)) return memory.get(key)!;
   const cached = await db.settings.get(key);
@@ -43,6 +45,6 @@ export function useSampleImage(m: CatalogModel | null | undefined, enabled = tru
     setImg(null);
     if (m && enabled) fetchImage(m).then((x) => { if (alive) setImg(x); });
     return () => { alive = false; };
-  }, [m?.id, m?.wikidata, m?.commons_file, enabled]);
+  }, [m?.id, m?.wikidata, m?.commons_file, m?.sample_image?.url, enabled]);
   return img;
 }

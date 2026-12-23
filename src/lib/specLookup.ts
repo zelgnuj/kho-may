@@ -49,9 +49,9 @@ export async function lookupSpecs(brand: string, model: string, force = false): 
   return d as SpecLookup;
 }
 
-export interface ImageCandidate { file: string; thumb: string; url: string; page: string; artist: string; license: string; licenseUrl: string; w: number; h: number }
+export interface ImageCandidate { source: 'commons' | 'openverse'; file: string; thumb: string; url: string; page: string; artist: string; license: string; licenseUrl: string; provider: string; w: number; h: number }
 
-/** Tối đa 8 ảnh mẫu (Wikimedia Commons, giấy phép tự do) để người dùng chọn */
+/** Tối đa 8 ảnh mẫu giấy phép tự do (Wikimedia Commons, rồi Openverse/Flickr) để người dùng chọn */
 export async function listSampleImages(brand: string, model: string, qid?: string, aliases: string[] = []): Promise<ImageCandidate[]> {
   const qs = new URLSearchParams({ list: '1', brand, model });
   if (qid) qs.set('qid', qid);

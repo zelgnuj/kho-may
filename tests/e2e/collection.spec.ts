@@ -252,7 +252,8 @@ test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn 
     expect(u.searchParams.get('model')).toBe('Cardia Mini Tiara');
     return r.fulfill({ json: { items: [
       { file: 'Fujifilm Tiara front.jpg', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: '', page: 'https://commons.wikimedia.org/wiki/File:Fujifilm_Tiara_front.jpg', artist: 'Ann', license: 'CC BY-SA 4.0', licenseUrl: '', w: 1600, h: 1200 },
-      { file: 'Fujifilm Tiara top.jpg', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: '', page: '', artist: 'Bob', license: 'CC0', licenseUrl: '', w: 1600, h: 1200 }
+      { file: 'Fujifilm Tiara top.jpg', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: '', page: '', artist: 'Bob', license: 'CC0', licenseUrl: '', w: 1600, h: 1200 },
+      { source: 'openverse', provider: 'Flickr', file: '', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: 'https://live.staticflickr.com/tiara.jpg', page: 'https://flickr.com/p/1', artist: 'Cam', license: 'CC BY-SA 2.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.0/', w: 2000, h: 1500 }
     ] } });
   });
 
@@ -277,7 +278,7 @@ test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn 
   await expect(page.locator('.ai-sources a')).toHaveCount(2);
 
   // chọn ảnh mẫu
-  await page.getByRole('button', { name: 'Chọn ảnh từ Wikimedia Commons' }).click();
+  await page.getByRole('button', { name: /Tìm ảnh mẫu/ }).click();
   await page.getByRole('option', { name: 'Fujifilm Tiara front.jpg' }).click();
   await expect(page.getByRole('option', { name: 'Fujifilm Tiara front.jpg' })).toHaveAttribute('aria-selected', 'true');
 
@@ -315,4 +316,30 @@ test('Gemini không tra được web: vẫn điền sẵn nhưng cảnh báo, kh
     const c = rows.find((r) => r.key === 'catalogContrib')?.value?.[0]?.c;
     return c ? [c.source.name, c.note ?? null] : null;
   }).toEqual(['Kiến thức chung', null]);
+});
+
+test('ảnh mẫu từ Flickr (Openverse): chọn được, lưu thành sample_image kèm ghi công', async ({ page }) => {
+  await page.route('**/api/image?list=1*', (r) => r.fulfill({ json: { items: [
+    { source: 'openverse', provider: 'Flickr', file: '', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: 'https://live.staticflickr.com/espio.jpg', page: 'https://flickr.com/p/9', artist: 'Cam', license: 'CC BY 2.0', licenseUrl: '', w: 2000, h: 1500 }
+  ] } }));
+  await page.goto('/them');
+  await page.getByRole('button', { name: /Chọn hãng/ }).click();
+  await page.getByLabel('Tìm hãng').fill('pentax');
+  await page.locator('[aria-label="Danh sách hãng"] .pick-row').first().click();
+  await page.getByLabel('Tìm mẫu').fill('Espio Ảnh Thử');
+  await page.locator('.pick-free').click();
+  await page.getByRole('button', { name: 'Lưu máy' }).click();
+  await page.waitForURL(/\/may\//);
+  await page.getByRole('button', { name: /Tìm thông số & thêm vào thư viện/ }).click();
+  await page.getByRole('button', { name: /Tìm ảnh mẫu/ }).click();
+  await page.getByRole('option', { name: 'Flickr: Cam' }).click();
+  await expect(page.locator('.pic-file')).toContainText('Flickr · Cam');
+  await page.getByRole('button', { name: 'Lưu đóng góp' }).click();
+  await expect.poll(async () => {
+    const rows = await idb<{ key: string; value: { c: { set: Record<string, any> } }[] }>(page, 'settings');
+    return rows.find((r) => r.key === 'catalogContrib')?.value?.[0]?.c?.set?.sample_image ?? null;
+  }).toEqual({ url: 'https://live.staticflickr.com/espio.jpg', page: 'https://flickr.com/p/9', artist: 'Cam', license: 'CC BY 2.0', provider: 'Flickr' });
+  // ảnh mẫu hiện ngay ở trang máy, ghi công đúng nguồn
+  await page.getByRole('button', { name: 'Đóng' }).click();
+  await expect(page.locator('.spec-card')).toContainText('Cam, CC BY 2.0 · Flickr');
 });

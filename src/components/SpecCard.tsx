@@ -46,7 +46,7 @@ export function SpecCard({ camera, model, onContribute }: { camera: Camera; mode
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11, color: 'var(--muted)' }}>
         {sources.length > 0 && <span>{tx("Nguồn:")}{' '}{sources.map((s, i) => <span key={s.url}>{i ? ' · ' : ''}<a href={s.url} target="_blank" rel="noreferrer">{s.name ?? new URL(s.url!).hostname}</a></span>)}</span>}
         {last && <span>{tx("Cập nhật bởi")}{' '}{last.by || tx("cộng đồng")}{last.at ? ` · ${last.at.split('-').reverse().join('/')}` : ''}{last.note ? ` — ${last.note}` : ''}</span>}
-        {img && !camera.coverPhotoId && <span>{tx("Ảnh mẫu:")}{' '}<a href={img.page} target="_blank" rel="noreferrer">{img.artist}</a>{img.license ? `, ${img.license}` : ''} · Wikimedia Commons</span>}
+        {img && !camera.coverPhotoId && <span>{tx("Ảnh mẫu:")}{' '}<a href={img.page} target="_blank" rel="noreferrer">{img.artist}</a>{img.license ? `, ${img.license}` : ''} · {img.provider ?? 'Wikimedia Commons'}</span>}
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

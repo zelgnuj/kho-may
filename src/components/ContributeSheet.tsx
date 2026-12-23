@@ -92,6 +92,8 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
   const [ai, setAi] = useState<{ state: 'idle' | 'busy' | 'done' | 'none' | 'error'; msg?: string; r?: SpecLookup; filled: Set<string> }>({ state: 'idle', filled: new Set() });
   const [aliases, setAliases] = useState<string[]>([]);
   const [pics, setPics] = useState<{ state: 'idle' | 'busy' | 'done' | 'error'; items: ImageCandidate[] }>({ state: 'idle', items: [] });
+  // Ảnh chọn từ Openverse (không phải file Commons) → lưu thành sample_image kèm ghi công
+  const [extPic, setExtPic] = useState<ImageCandidate | null>(null);
   const kind = KINDS.find((k) => k.value === f.kind) ?? KINDS[0];
 
   const runLookup = async (force = false) => {
@@ -141,7 +143,7 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
     catch { setPics({ state: 'error', items: [] }); }
   };
   useEffect(() => { if (autoLookup) runLookup(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: keyof typeof init) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const set = (k: keyof typeof init) => (e: { target: { value: string } }) => { if (k === 'image') setExtPic(null); setF((p) => ({ ...p, [k]: e.target.value })); };
   const changed = (...keys: (keyof typeof init)[]) => keys.some((k) => f[k] !== init[k]);
 
   const buildSet = (): Partial<CatalogModel> => {
@@ -186,7 +188,13 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
     if (changed('battery') && f.battery.trim()) tv.battery = f.battery.trim();
     if (changed('note') && f.note.trim()) tv.note = f.note.trim();
     if (Object.keys(tv).length) s.text_vi = tv;
-    if (changed('image') && f.image.trim()) { const file = commonsFileFrom(f.image); if (file) s.commons_file = file; }
+    if (extPic) {
+      s.sample_image = { url: extPic.url, page: extPic.page, artist: extPic.artist, license: extPic.license, licenseUrl: extPic.licenseUrl || undefined, provider: extPic.provider };
+      if (model?.commons_file) (s as Record<string, unknown>).commons_file = null; // ảnh mới thay ảnh Commons cũ
+    } else if (changed('image') && f.image.trim()) {
+      const file = commonsFileFrom(f.image);
+      if (file) { s.commons_file = file; if (model?.sample_image) (s as Record<string, unknown>).sample_image = null; }
+    }
     const newAliases = aliases.filter((a) => a && !(model?.aliases ?? []).includes(a));
     if (newAliases.length) s.aliases = [...(model?.aliases ?? []), ...newAliases].slice(0, 10);
     return JSON.parse(JSON.stringify(s));
@@ -200,14 +208,15 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
     const s = buildSet();
     if (!Object.keys(s).length) { toast(tx("Bạn chưa thay đổi gì")); return; }
     if (isAdd && (!f.brand.trim() || !f.model.trim())) { toast(tx("Cần có hãng và tên mẫu")); return; }
-    if (!f.srcUrl.trim() && !f.srcName.trim()) { toast(tx("Ghi nguồn giúp mình (link hoặc tên tài liệu)")); return; }
+    // Không ghi nguồn cụ thể → coi là kiến thức chung (thông số máy công khai, không của riêng ai)
+    const srcName = f.srcName.trim() || (f.srcUrl.trim() ? '' : tx("Kiến thức chung"));
     const c: Contribution = {
       id: model?.id ?? newModelId(f.brand, f.model),
       action: isAdd ? 'add' : 'edit',
       at: todayISO(),
       by: settings.contribName || settings.ownerName || undefined,
       set: s,
-      source: { name: f.srcName.trim() || undefined, url: f.srcUrl.trim() || undefined },
+      source: { name: srcName || undefined, url: f.srcUrl.trim() || undefined },
       note: f.why.trim() || undefined
     };
     setBusy(true);
@@ -282,24 +291,29 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
         <span>{tx("Ảnh mẫu")}</span>
         <div className="pic-head">
           <button type="button" className="btn secondary small" disabled={pics.state === 'busy'} onClick={loadPics}>
-            {pics.state === 'busy' ? tx("Đang tìm ảnh…") : pics.state === 'done' ? tx("Tìm lại") : tx("Chọn ảnh từ Wikimedia Commons")}
+            {pics.state === 'busy' ? tx("Đang tìm ảnh…") : pics.state === 'done' ? tx("Tìm lại") : tx("Tìm ảnh mẫu (Commons, Flickr…)")}
           </button>
-          {f.image && <span className="mono muted pic-file">{commonsFileFrom(f.image) ?? f.image}</span>}
+          {extPic ? <span className="mono muted pic-file">{extPic.provider} · {extPic.artist}</span> : f.image && <span className="mono muted pic-file">{commonsFileFrom(f.image) ?? f.image}</span>}
         </div>
         {pics.state === 'done' && (pics.items.length ? (
           <div className="pic-grid" role="listbox" aria-label={tx("Ảnh mẫu tìm được")}>
             {pics.items.map((p) => {
-              const on = commonsFileFrom(f.image) === p.file;
+              const on = p.source === 'openverse' ? extPic?.url === p.url : !extPic && commonsFileFrom(f.image) === p.file;
+              const label = p.file || `${p.provider}: ${p.artist}`;
+              const pick = () => {
+                if (p.source === 'openverse') { setExtPic(on ? null : p); setF((x) => ({ ...x, image: init.image })); }
+                else { setExtPic(null); setF((x) => ({ ...x, image: on ? init.image : p.file })); }
+              };
               return (
-                <button key={p.file} type="button" role="option" aria-selected={on} className={'pic' + (on ? ' on' : '')} title={p.file}
-                  onClick={() => setF((x) => ({ ...x, image: on ? init.image : p.file }))}>
-                  <img src={p.thumb} alt={p.file} loading="lazy" />
+                <button key={p.file || p.url} type="button" role="option" aria-selected={on} aria-label={label} className={'pic' + (on ? ' on' : '')} title={label} onClick={pick}>
+                  <img src={p.thumb} alt="" loading="lazy" />
                   <span>{p.artist}{p.license ? ` · ${p.license}` : ''}</span>
+                  <span className="pic-src">{p.provider}</span>
                 </button>
               );
             })}
           </div>
-        ) : <span className="muted" style={{ fontSize: 12 }}>{tx("Chưa có ảnh nào trên Commons mang đúng tên mẫu này. Có thể dán tên file hoặc link ảnh Commons ở dưới.")}</span>)}
+        ) : <span className="muted" style={{ fontSize: 12 }}>{tx("Chưa tìm thấy ảnh giấy phép tự do nào mang đúng tên mẫu này (đã tìm Wikimedia Commons và Openverse/Flickr). Có thể dán tên file hoặc link ảnh Commons ở dưới.")}</span>)}
         {pics.state === 'error' && <span className="down" style={{ fontSize: 12 }}>{tx("Không tải được danh sách ảnh")}</span>}
       </div>
       {input(tx("Hoặc dán tên file / link ảnh trên Wikimedia Commons"), 'image', 'File:Ricoh R1.jpg')}

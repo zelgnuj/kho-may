@@ -523,6 +523,26 @@
         "name": "Canon Camera Museum",
         "url": "https://global.canon/en/c-museum/product/film84.html"
       }
+    },
+    {
+      "id": "ricoh-ff-70d",
+      "action": "edit",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "sample_image": {
+          "url": "https://live.staticflickr.com/5554/25388739499_240d483a92_b.jpg",
+          "page": "https://www.flickr.com/photos/25797459@N06/25388739499",
+          "artist": "zaphad1",
+          "license": "CC BY 2.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+          "provider": "Flickr"
+        }
+      },
+      "source": {
+        "name": "Ricoh Imaging Film Camera Archive",
+        "url": "https://www.ricoh-imaging.co.jp/japan/products/ricoh-filmcamera/cameralist/FF-70.html"
+      }
     }
   ]
 }

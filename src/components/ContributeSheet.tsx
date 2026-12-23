@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSettings } from '../db';
 import type { CatalogModel, Contribution } from '../lib/catalogTypes';
 import { mainLens } from '../lib/catalog';
@@ -9,6 +9,7 @@ import { toast } from '../lib/toast';
 import { Segmented, Sheet } from './ui';
 import { tx } from '../lib/i18n';
 import { commonsFileFrom } from '../lib/commons';
+import { listSampleImages, lookupSpecs, type ImageCandidate, type SpecLookup } from '../lib/specLookup';
 
 /** Loại máy trong form = loại film/số + camera_type (+ half-frame) của thư viện */
 const KINDS: { value: string; media: 'film' | 'digital'; type: string; half?: boolean; label: () => string }[] = [
@@ -50,7 +51,7 @@ const str = (v: number | undefined | null) => (v == null ? '' : String(v));
  * Bảng đóng góp: sửa thông số một mẫu có sẵn, hoặc thêm mẫu mới vào thư viện.
  * Chỉ những ô bạn thay đổi mới được ghi vào đóng góp.
  */
-export function ContributeSheet({ model, brand, modelName, onClose }: { model: CatalogModel | null; brand: string; modelName: string; onClose: () => void }) {
+export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }: { model: CatalogModel | null; brand: string; modelName: string; onClose: () => void; autoLookup?: boolean }) {
   const settings = useSettings();
   const isAdd = !model;
   const l = model ? mainLens(model) : null;
@@ -86,7 +87,57 @@ export function ContributeSheet({ model, brand, modelName, onClose }: { model: C
   };
   const [f, setF] = useState(init);
   const [busy, setBusy] = useState(false);
+  // Tra web (Gemini): những ô AI điền được tô viền để người dùng biết cần xem lại
+  const [ai, setAi] = useState<{ state: 'idle' | 'busy' | 'done' | 'none' | 'error'; msg?: string; r?: SpecLookup; filled: Set<string> }>({ state: 'idle', filled: new Set() });
+  const [aliases, setAliases] = useState<string[]>([]);
+  const [pics, setPics] = useState<{ state: 'idle' | 'busy' | 'done' | 'error'; items: ImageCandidate[] }>({ state: 'idle', items: [] });
   const kind = KINDS.find((k) => k.value === f.kind) ?? KINDS[0];
+
+  const runLookup = async (force = false) => {
+    const b = f.brand.trim(), m = f.model.trim();
+    if (!b || !m) { toast(tx("Cần có hãng và tên mẫu")); return; }
+    setAi({ state: 'busy', filled: new Set() });
+    try {
+      const r = await lookupSpecs(b, m, force);
+      if (!r.found) { setAi({ state: 'none', filled: new Set() }); return; }
+      const v = (x: number | null | undefined) => (x == null ? '' : String(x));
+      const got: Partial<Record<keyof typeof init, string>> = {
+        year: v(r.year), month: v(r.month), kind: r.kind ?? '', format: r.film_format ?? '',
+        lensKind: r.lens_kind ?? '', mount: r.mount ?? '',
+        fMin: v(r.focal_min_mm), fMax: r.focal_max_mm && r.focal_max_mm !== r.focal_min_mm ? v(r.focal_max_mm) : '',
+        aWide: v(r.aperture_wide), aTele: r.aperture_tele && r.aperture_tele !== r.aperture_wide ? v(r.aperture_tele) : '',
+        elements: v(r.elements), groups: v(r.groups),
+        slow: r.shutter_slowest ?? '', fast: r.shutter_fastest ?? '', isoMin: v(r.iso_min), isoMax: v(r.iso_max),
+        focus: r.focus_vi ?? '', exposure: r.exposure_vi ?? '', battery: r.battery_vi ?? '',
+        w: v(r.width_mm), h: v(r.height_mm), d: v(r.depth_mm), weight: v(r.weight_g), note: r.note_vi ?? ''
+      };
+      const filled = new Set<string>();
+      setF((p) => {
+        const next = { ...p };
+        (Object.keys(got) as (keyof typeof init)[]).forEach((k) => {
+          const val = got[k];
+          // Mẫu mới: điền mọi ô tra được. Mẫu đã có: chỉ điền ô còn trống, không đè số liệu có nguồn
+          if (val && (isAdd || !String(p[k]).trim())) { next[k] = val; filled.add(k); }
+        });
+        const src = (r.sources ?? []).find((x) => !/vertexaisearch|google\.com\/url/.test(x.url)) ?? r.sources?.[0];
+        if (src && !p.srcUrl.trim() && !p.srcName.trim()) {
+          next.srcName = tx("{0} (tra bằng AI)", src.name); next.srcUrl = src.url; filled.add('srcName'); filled.add('srcUrl');
+        }
+        if (!p.why.trim()) next.why = tx("Điền sẵn bằng Gemini + Google Search, đã xem lại");
+        return next;
+      });
+      setAliases(r.aliases ?? []);
+      setAi({ state: 'done', r, filled });
+    } catch (e) {
+      setAi({ state: 'error', msg: e instanceof Error ? e.message : String(e), filled: new Set() });
+    }
+  };
+  const loadPics = async () => {
+    setPics({ state: 'busy', items: [] });
+    try { setPics({ state: 'done', items: await listSampleImages(f.brand.trim(), f.model.trim(), model?.wikidata, [...(model?.aliases ?? []), ...aliases]) }); }
+    catch { setPics({ state: 'error', items: [] }); }
+  };
+  useEffect(() => { if (autoLookup) runLookup(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof typeof init) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
   const changed = (...keys: (keyof typeof init)[]) => keys.some((k) => f[k] !== init[k]);
 
@@ -133,6 +184,8 @@ export function ContributeSheet({ model, brand, modelName, onClose }: { model: C
     if (changed('note') && f.note.trim()) tv.note = f.note.trim();
     if (Object.keys(tv).length) s.text_vi = tv;
     if (changed('image') && f.image.trim()) { const file = commonsFileFrom(f.image); if (file) s.commons_file = file; }
+    const newAliases = aliases.filter((a) => a && !(model?.aliases ?? []).includes(a));
+    if (newAliases.length) s.aliases = [...(model?.aliases ?? []), ...newAliases].slice(0, 10);
     return JSON.parse(JSON.stringify(s));
   };
 
@@ -162,13 +215,36 @@ export function ContributeSheet({ model, brand, modelName, onClose }: { model: C
   };
 
   const input = (label: string, k: keyof typeof init, ph = '', mono = false, mode: 'text' | 'decimal' = 'text') => (
-    <label className="field">{label}<input className={'input' + (mono ? ' mono' : '')} inputMode={mode} value={f[k]} onChange={set(k)} placeholder={ph} /></label>
+    <label className="field">{label}<input className={'input' + (mono ? ' mono' : '') + (ai.filled.has(k) ? ' ai-filled' : '')} inputMode={mode} value={f[k]} onChange={set(k)} placeholder={ph} /></label>
   );
 
   return (
     <Sheet open onClose={onClose} title={isAdd ? tx("Thêm mẫu vào thư viện") : tx("Sửa thông số · {0} {1}", init.brand, init.model)}>
       <p className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>{tx("Chỉ những ô bạn sửa mới được ghi lại. Nhớ ghi nguồn để người khác kiểm tra được.")}</p>
       {isAdd && <div className="form-grid">{input(tx("Hãng"), 'brand', 'Olympus')}{input(tx("Tên mẫu"), 'model', 'Trip 35')}</div>}
+      <div className="ai-panel" aria-live="polite">
+        {ai.state === 'busy' ? (
+          <span className="ai-status"><span className="spinner" aria-hidden="true" />{tx("Đang tra web… (khoảng 10–30 giây)")}</span>
+        ) : (
+          <button type="button" className="btn secondary" onClick={() => runLookup(ai.state === 'done')}>
+            {ai.state === 'done' ? tx("Tra lại trên web") : tx("✦ Tìm thông số trên web (AI)")}
+          </button>
+        )}
+        {ai.state === 'done' && ai.r && (
+          <>
+            <span className="ai-status">
+              {ai.filled.size ? tx("Đã điền sẵn {0} ô (viền cam)", [...ai.filled].filter((k) => !k.startsWith('src')).length) : tx("Không có ô trống nào cần điền")}
+              {' · '}{ai.r.confidence === 'high' ? tx("độ tin cậy cao") : ai.r.confidence === 'medium' ? tx("độ tin cậy vừa") : tx("độ tin cậy thấp")}
+            </span>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("AI có thể sai. Đối chiếu với nguồn trước khi lưu.")}</span>
+            {!!ai.r.sources?.length && (
+              <span className="ai-sources">{ai.r.sources.map((x, i) => <a key={x.url + i} href={x.url} target="_blank" rel="noreferrer">{x.name}</a>)}</span>
+            )}
+          </>
+        )}
+        {ai.state === 'none' && <span className="ai-status">{tx("Không tìm thấy thông số đáng tin cho mẫu này. Thử viết đúng tên hơn, hoặc tự nhập kèm nguồn.")}</span>}
+        {ai.state === 'error' && <span className="ai-status down">{ai.msg}</span>}
+      </div>
       <div className="form-grid">{input(tx("Năm ra mắt"), 'year', '1994', true, 'decimal')}{input(tx("Tháng"), 'month', '9', true, 'decimal')}</div>
       <label className="field">{tx("Loại máy")}<select className="input" value={f.kind} onChange={set('kind')}>
         <optgroup label={tx("Máy film")}>{KINDS.filter((k) => k.media === 'film').map((k) => <option key={k.value} value={k.value}>{k.label()}</option>)}</optgroup>
@@ -196,7 +272,31 @@ export function ContributeSheet({ model, brand, modelName, onClose }: { model: C
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>{input(tx("Rộng (mm)"), 'w', '117', true, 'decimal')}{input(tx("Cao (mm)"), 'h', '61', true, 'decimal')}{input(tx("Dày"), 'd', '25', true, 'decimal')}</div>
       {input(tx("Khối lượng (g)"), 'weight', '145', true, 'decimal')}
       <label className="field">{tx("Ghi chú")}<textarea className="input" rows={2} value={f.note} onChange={set('note')} placeholder={tx("Điểm đặc biệt, tên gọi khác…")} /></label>
-      {input(tx("Ảnh mẫu trên Wikimedia Commons (tên file hoặc link)"), 'image', 'File:Ricoh R1.jpg')}
+      <div className="field">
+        <span>{tx("Ảnh mẫu")}</span>
+        <div className="pic-head">
+          <button type="button" className="btn secondary small" disabled={pics.state === 'busy'} onClick={loadPics}>
+            {pics.state === 'busy' ? tx("Đang tìm ảnh…") : pics.state === 'done' ? tx("Tìm lại") : tx("Chọn ảnh từ Wikimedia Commons")}
+          </button>
+          {f.image && <span className="mono muted pic-file">{commonsFileFrom(f.image) ?? f.image}</span>}
+        </div>
+        {pics.state === 'done' && (pics.items.length ? (
+          <div className="pic-grid" role="listbox" aria-label={tx("Ảnh mẫu tìm được")}>
+            {pics.items.map((p) => {
+              const on = commonsFileFrom(f.image) === p.file;
+              return (
+                <button key={p.file} type="button" role="option" aria-selected={on} className={'pic' + (on ? ' on' : '')} title={p.file}
+                  onClick={() => setF((x) => ({ ...x, image: on ? init.image : p.file }))}>
+                  <img src={p.thumb} alt={p.file} loading="lazy" />
+                  <span>{p.artist}{p.license ? ` · ${p.license}` : ''}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : <span className="muted" style={{ fontSize: 12 }}>{tx("Chưa có ảnh nào trên Commons mang đúng tên mẫu này. Có thể dán tên file hoặc link ảnh Commons ở dưới.")}</span>)}
+        {pics.state === 'error' && <span className="down" style={{ fontSize: 12 }}>{tx("Không tải được danh sách ảnh")}</span>}
+      </div>
+      {input(tx("Hoặc dán tên file / link ảnh trên Wikimedia Commons"), 'image', 'File:Ricoh R1.jpg')}
 
       <h3 className="h-mono" style={{ marginTop: 6 }}>{tx("NGUỒN")}</h3>
       <div className="form-grid">{input(tx("Tên nguồn"), 'srcName', tx("Sách hướng dẫn, trang hãng…"))}{input('Link', 'srcUrl', 'https://…')}</div>

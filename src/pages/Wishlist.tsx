@@ -1,3 +1,4 @@
+import { specRows } from '../lib/specs';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -263,7 +264,7 @@ export function WishDetail() {
           <SpecCard camera={pseudo} model={model} onContribute={() => setContrib(true)} />
         </section>
       )}
-      {contrib && <ContributeSheet model={model} brand={w.brand} modelName={w.model} onClose={() => setContrib(false)} />}
+      {contrib && <ContributeSheet model={model} brand={w.brand} modelName={w.model} autoLookup={!model || specRows(model).length <= 1} onClose={() => setContrib(false)} />}
 
       <section className="section px" style={{ gap: 10 }}>
         <button type="button" className="btn" onClick={() => nav(`/them?wish=${w.id}`)}>{tx("Đã mua được · thêm vào kho")}</button>

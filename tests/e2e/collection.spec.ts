@@ -195,7 +195,7 @@ test('ảnh mẫu: chỉ nhận ảnh Wikimedia Commons, link nơi khác bị b�
   const ae1 = (await idb<{ id: string; model: string }>(page, 'cameras')).find((c) => c.model === 'AE-1')!;
   await page.goto(`/may/${ae1.id}`);
   await page.getByRole('button', { name: 'Sửa thông số' }).click();
-  const img = page.getByLabel(/Ảnh mẫu trên Wikimedia Commons/);
+  const img = page.getByLabel(/link ảnh trên Wikimedia Commons/);
   await img.fill('https://lh3.googleusercontent.com/abc123?purpose=fullsize');
   await page.getByRole('button', { name: 'Lưu đóng góp' }).click();
   await expect(page.getByText(/chỉ nhận ảnh trên Wikimedia Commons/)).toBeVisible();
@@ -232,4 +232,62 @@ test('giá mua: gõ số nguyên, tự chèn dấu nghìn, nút 000, đổi ti�
   await page.getByRole('button', { name: '$' }).click();
   await price.fill('120,5');
   await expect(price).toHaveValue('120.5');
+});
+
+test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn ảnh mẫu từ Commons rồi lưu đóng góp', async ({ page }) => {
+  let specCalls = 0;
+  await page.route('**/api/specs', (r) => {
+    specCalls++;
+    expect(r.request().postDataJSON()).toEqual({ brand: 'Fujifilm', model: 'Cardia Mini Tiara' });
+    return r.fulfill({ json: {
+      found: true, brand: 'Fujifilm', model: 'Cardia Mini Tiara', aliases: ['Fujifilm Tiara'], year: 1994, month: null, kind: 'compact', film_format: '135',
+      lens_kind: 'built_in', mount: null, focal_min_mm: 28, focal_max_mm: 28, aperture_wide: 3.5, aperture_tele: 3.5, elements: 4, groups: 4,
+      shutter_slowest: '1/4', shutter_fastest: '1/450', iso_min: 50, iso_max: 1600, focus_vi: 'Lấy nét tự động', exposure_vi: 'Tự động', battery_vi: '1 × CR2',
+      width_mm: 112, height_mm: 60, depth_mm: 32, weight_g: 160, note_vi: 'Thân titan', confidence: 'high',
+      sources: [{ name: 'camera-wiki', url: 'https://camera-wiki.org/wiki/Fujifilm_Tiara' }, { name: 'google', url: 'https://vertexaisearch.cloud.google.com/x' }]
+    } });
+  });
+  await page.route('**/api/image?list=1*', (r) => {
+    const u = new URL(r.request().url());
+    expect(u.searchParams.get('model')).toBe('Cardia Mini Tiara');
+    return r.fulfill({ json: { items: [
+      { file: 'Fujifilm Tiara front.jpg', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: '', page: 'https://commons.wikimedia.org/wiki/File:Fujifilm_Tiara_front.jpg', artist: 'Ann', license: 'CC BY-SA 4.0', licenseUrl: '', w: 1600, h: 1200 },
+      { file: 'Fujifilm Tiara top.jpg', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: '', page: '', artist: 'Bob', license: 'CC0', licenseUrl: '', w: 1600, h: 1200 }
+    ] } });
+  });
+
+  await page.goto('/them');
+  await page.getByRole('button', { name: /Chọn hãng/ }).click();
+  await page.getByLabel('Tìm hãng').fill('fujifilm');
+  await page.locator('[aria-label="Danh sách hãng"] .pick-row').first().click();
+  await page.getByLabel('Tìm mẫu').fill('Cardia Mini Tiara');
+  await page.locator('.pick-free').click();
+  await page.getByRole('button', { name: 'Lưu máy' }).click();
+  await page.waitForURL(/\/may\//);
+
+  await page.getByRole('button', { name: /Tìm thông số & thêm vào thư viện/ }).click();
+  // tự tra ngay khi mở, điền sẵn và tô viền những ô AI điền
+  await expect(page.locator('.ai-panel')).toContainText('Đã điền sẵn');
+  await expect(page.getByLabel('Năm ra mắt')).toHaveValue('1994');
+  await expect(page.getByLabel('Tiêu cự (mm)')).toHaveValue('28');
+  await expect(page.getByLabel('Pin')).toHaveValue('1 × CR2');
+  await expect(page.getByLabel('Nhanh nhất')).toHaveValue('1/450');
+  await expect(page.getByLabel('Năm ra mắt')).toHaveClass(/ai-filled/);
+  await expect(page.getByLabel('Link', { exact: true })).toHaveValue('https://camera-wiki.org/wiki/Fujifilm_Tiara');
+  await expect(page.locator('.ai-sources a')).toHaveCount(2);
+
+  // chọn ảnh mẫu
+  await page.getByRole('button', { name: 'Chọn ảnh từ Wikimedia Commons' }).click();
+  await page.getByRole('option', { name: 'Fujifilm Tiara front.jpg' }).click();
+  await expect(page.getByRole('option', { name: 'Fujifilm Tiara front.jpg' })).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByRole('button', { name: 'Lưu đóng góp' }).click();
+  await expect.poll(async () => {
+    const rows = await idb<{ key: string; value: { c: { action: string; set: Record<string, any>; source: { url?: string } } }[] }>(page, 'settings');
+    const c = rows.find((r) => r.key === 'catalogContrib')?.value?.[0]?.c;
+    return c ? { action: c.action, year: c.set.release?.year, focal: c.set.lens?.configurations?.[0]?.focal_length_min_mm, img: c.set.commons_file, aliases: c.set.aliases, src: c.source.url, battery: c.set.text_vi?.battery } : null;
+  }).toEqual({ action: 'add', year: 1994, focal: 28, img: 'Fujifilm Tiara front.jpg', aliases: ['Fujifilm Tiara'], src: 'https://camera-wiki.org/wiki/Fujifilm_Tiara', battery: '1 × CR2' });
+
+  // mở lại: dùng kết quả đã lưu trên máy, không tra lại
+  expect(specCalls).toBe(1);
 });

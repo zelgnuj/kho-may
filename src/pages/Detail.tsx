@@ -1,3 +1,4 @@
+import { specRows } from '../lib/specs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -312,7 +313,7 @@ export default function Detail() {
           : (
             <div className="dashed" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
               <span>{tx("Mẫu này chưa có trong thư viện.")}</span>
-              <button type="button" className="pill-btn" style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }} onClick={() => setContrib(true)}>{tx("+ Thêm")}{' '}{cam.brand} {cam.model} {' '}{tx("vào thư viện")}</button>
+              <button type="button" className="pill-btn" style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }} onClick={() => setContrib(true)}>{tx("✦ Tìm thông số & thêm vào thư viện")}</button>
             </div>
           )}
       </section>
@@ -368,7 +369,7 @@ export default function Detail() {
       {sheet === 'lensSpec' && <LensSpecSheet onClose={() => setSheet(null)} cam={cam} />}
       {sheet === 'profile' && <ProfileSheet onClose={() => setSheet(null)} cam={cam} />}
       <ShareSheet target={shareTarget} onClose={() => setShareTarget(null)} />
-      {contrib && <ContributeSheet model={entry} brand={cam.brand} modelName={cam.model} onClose={() => setContrib(false)} />}
+      {contrib && <ContributeSheet model={entry} brand={cam.brand} modelName={cam.model} autoLookup={!entry || specRows(entry).length <= 1} onClose={() => setContrib(false)} />}
     </div>
   );
 }

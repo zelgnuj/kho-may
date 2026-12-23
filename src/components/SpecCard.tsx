@@ -51,7 +51,7 @@ export function SpecCard({ camera, model, onContribute }: { camera: Camera; mode
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" className="pill-btn" style={{ height: 40, padding: '0 14px', borderColor: 'var(--accent)', color: 'var(--accent)' }} onClick={onContribute}>
-          {rows.length > 1 ? tx("Sửa thông số") : tx("+ Bổ sung thông số")}
+          {rows.length > 1 ? tx("Sửa thông số") : tx("✦ Tìm thông số & ảnh mẫu")}
         </button>
         {sources[0] && (
           <a className="pill-btn" href={sources[0].url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 40, padding: '0 14px' }}>

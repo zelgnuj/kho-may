@@ -495,3 +495,17 @@ button.nav-add { border: 0; cursor: pointer; }
 .signed-out-bar span { flex: 1; min-width: 0; }
 .signed-out-bar a { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .signed-out-bar button { border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; padding: 4px 2px; cursor: pointer; }
+
+/* Tra thông số bằng AI + chọn ảnh mẫu */
+.ai-panel { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed rgba(232, 163, 61, .45); border-radius: 14px; background: rgba(232, 163, 61, .05); }
+.ai-status { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.ai-sources { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.ai-sources a { color: var(--accent); }
+.input.ai-filled { border-color: rgba(232, 163, 61, .75); box-shadow: 0 0 0 1px rgba(232, 163, 61, .25) inset; }
+.pic-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pic-file { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pic { display: flex; flex-direction: column; gap: 4px; padding: 0 0 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); font: inherit; font-size: 10px; text-align: left; cursor: pointer; overflow: hidden; }
+.pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; display: block; }
+.pic span { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pic.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); color: var(--text); }

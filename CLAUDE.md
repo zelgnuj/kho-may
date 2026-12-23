@@ -17,7 +17,9 @@ PWA quản lý bộ sưu tập máy ảnh film của Lâm. Production: https://k
 - API serverless trên Vercel ở `api/`:
   - `price.ts`: tra giá (CompSniper → eBay Browse API bằng app token → Claude dự phòng). Env: `COMPSNIPER_API_KEY`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `PRICE_TOKEN`.
   - `contribute.ts`: đóng góp mẫu máy vào thư viện (ghi lên GitHub, `GITHUB_BRANCH`). Có thể có commit từ xa chen vào → luôn `git pull --rebase` trước khi push.
-  - `image.ts`: proxy ảnh.
+  - `image.ts`: ảnh mẫu từ Wikimedia Commons (`?list=1` trả tối đa 8 ảnh ứng viên, chỉ giấy phép tự do, tên file phải chứa tên mẫu).
+  - `specs.ts`: tra thông số mẫu máy bằng Gemini + Google Search, trả đúng các ô của ContributeSheet kèm nguồn; app chỉ điền sẵn, người dùng duyệt rồi mới lưu đóng góp. Env: `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định gemini-2.5-flash), dùng chung `PRICE_TOKEN` nếu có.
+  - `keepalive.ts`: Vercel Cron mỗi ngày đọc 1 dòng Supabase để dự án free không bị tạm dừng.
 - Client env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
 
 ## Quy ước code

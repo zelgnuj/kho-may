@@ -1,4 +1,5 @@
 /**
+ * GET /api/image?list=1&brand=Olympus&model=XA → tối đa 8 ảnh ứng viên để chọn
  * GET /api/image?qid=Q123&file=Tên_file.jpg&q=Olympus%20XA
  * Lấy ảnh mẫu có giấy phép tự do từ Wikimedia Commons cho một mẫu máy:
  *  - `file`: tên file Commons (người dùng đóng góp) — ưu tiên
@@ -41,10 +42,79 @@ async function qidFromName(q: string): Promise<string | null> {
   return hit?.id ?? null;
 }
 
+type Candidate = { file: string; thumb: string; url: string; page: string; artist: string; license: string; licenseUrl: string; w: number; h: number };
+
+const FREE = /^(cc0|cc[- ]by|cc[- ]by[- ]sa|public domain|pd|attribution|gfdl)/i;
+
+/** Đổi kết quả imageinfo của Commons thành ứng viên; bỏ file không phải ảnh chụp hoặc không rõ giấy phép tự do */
+function toCandidate(page: any): Candidate | null {
+  const info = page?.imageinfo?.[0];
+  if (!info || !/^image\/(jpeg|png|webp)$/.test(info.mime ?? '')) return null;
+  if ((info.width ?? 0) < 400 || (info.height ?? 0) < 300) return null;
+  const meta = info.extmetadata ?? {};
+  const license = meta.LicenseShortName?.value ?? '';
+  if (license && !FREE.test(license)) return null;
+  return {
+    file: String(page.title).replace(/^File:/, ''),
+    thumb: info.thumburl ?? info.url, url: info.url, page: info.descriptionurl,
+    artist: meta.Artist?.value ? stripHtml(meta.Artist.value).slice(0, 120) : 'Wikimedia Commons',
+    license, licenseUrl: meta.LicenseUrl?.value ?? '', w: info.width, h: info.height
+  };
+}
+
+async function commonsInfo(params: Record<string, string>) {
+  const api = new URL('https://commons.wikimedia.org/w/api.php');
+  Object.entries({ action: 'query', prop: 'imageinfo', iiprop: 'url|extmetadata|size|mime', iiurlwidth: '480', format: 'json', ...params })
+    .forEach(([k, v]) => api.searchParams.set(k, v));
+  const r = await fetch(api, { headers: { 'user-agent': UA } });
+  if (!r.ok) return [];
+  const d = await r.json();
+  return Object.values(d?.query?.pages ?? {}).sort((a: any, b: any) => (a.index ?? 0) - (b.index ?? 0));
+}
+
+/**
+ * Nhiều ảnh ứng viên cho một mẫu máy: ảnh chính trên Wikidata trước, rồi các file Commons có TÊN MÁY trong tiêu đề
+ * (tìm theo tiêu đề để không lẫn ảnh "chụp bằng máy X"). Tối đa 8 tấm.
+ */
+async function candidates(brand: string, model: string, qid: string, aliases: string[]): Promise<Candidate[]> {
+  const out: Candidate[] = [];
+  const seen = new Set<string>();
+  const push = (c: Candidate | null) => { if (c && !seen.has(c.file) && out.length < 8) { seen.add(c.file); out.push(c); } };
+
+  if (!qid) qid = (await qidFromName(`${brand} ${model}`)) ?? '';
+  if (qid) {
+    const f = await fileFromWikidata(qid);
+    if (f) (await commonsInfo({ titles: `File:${f}` })).forEach((p) => push(toCandidate(p)));
+  }
+  const names = [model, ...aliases].filter(Boolean).slice(0, 3);
+  for (const n of names) {
+    if (out.length >= 8) break;
+    const pages = await commonsInfo({ generator: 'search', gsrnamespace: '6', gsrlimit: '20', gsrsearch: `intitle:"${n.replace(/"/g, '')}" ${brand} filetype:bitmap` });
+    const want = squash(n);
+    pages.filter((p: any) => squash(String(p.title)).includes(want)).forEach((p) => push(toCandidate(p)));
+  }
+  return out;
+}
+
 export default async function handler(req: any, res: any) {
   let qid = String(req.query?.qid ?? '').trim();
   let file = String(req.query?.file ?? '').trim().replace(/^File:/i, '');
   const q = String(req.query?.q ?? '').trim().slice(0, 80);
+  // ?list=1&brand=…&model=…[&qid=…&alias=…]: trả nhiều ảnh để người dùng chọn
+  if (req.query?.list) {
+    const brand = String(req.query?.brand ?? '').trim().slice(0, 60);
+    const model = String(req.query?.model ?? '').trim().slice(0, 80);
+    const alias = ([] as string[]).concat(req.query?.alias ?? []).map((a) => String(a).slice(0, 80));
+    if (!model) return res.status(400).json({ error: 'Thiếu tên mẫu' });
+    if (qid && !/^Q\d+$/.test(qid)) return res.status(400).json({ error: 'qid không hợp lệ' });
+    try {
+      const items = await candidates(brand, model, qid, alias);
+      res.setHeader('Cache-Control', 'public, s-maxage=604800, stale-while-revalidate=86400');
+      return res.status(200).json({ items });
+    } catch (e) {
+      return res.status(502).json({ error: e instanceof Error ? e.message : 'Lỗi' });
+    }
+  }
   if (!qid && !file && !q) return res.status(400).json({ error: 'Thiếu qid, file hoặc q' });
   if (qid && !/^Q\d+$/.test(qid)) return res.status(400).json({ error: 'qid không hợp lệ' });
 

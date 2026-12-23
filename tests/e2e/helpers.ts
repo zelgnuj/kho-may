@@ -10,6 +10,7 @@ export async function mockApis(page: Page, opts: { welcome?: boolean } = {}) {
   await page.route('**/api/price', (r) => r.fulfill({ status: 503, json: { error: 'off' } }));
   await page.route('**/api/image*', (r) => r.fulfill({ json: { found: false } }));
   await page.route('**/api/contribute', (r) => r.fulfill({ status: 401, json: { error: 'no' } }));
+  await page.route('**/api/specs', (r) => r.fulfill({ status: 503, json: { error: 'Máy chủ chưa bật tra thông số' } }));
 }
 
 export async function importSample(page: Page) {

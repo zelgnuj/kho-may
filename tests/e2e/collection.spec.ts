@@ -291,3 +291,21 @@ test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn 
   // mở lại: dùng kết quả đã lưu trên máy, không tra lại
   expect(specCalls).toBe(1);
 });
+
+test('Gemini không tra được web: vẫn điền sẵn nhưng cảnh báo, không tự ghi nguồn', async ({ page }) => {
+  await page.route('**/api/specs', (r) => r.fulfill({ json: { found: true, brand: 'Pentax', model: 'Espio Mini', year: 1994, kind: 'compact', confidence: 'low', grounded: false, sources: [] } }));
+  await page.goto('/them');
+  await page.getByRole('button', { name: /Chọn hãng/ }).click();
+  await page.getByLabel('Tìm hãng').fill('pentax');
+  await page.locator('[aria-label="Danh sách hãng"] .pick-row').first().click();
+  await page.getByLabel('Tìm mẫu').fill('Espio Mini Thử');
+  await page.locator('.pick-free').click();
+  await page.getByRole('button', { name: 'Lưu máy' }).click();
+  await page.waitForURL(/\/may\//);
+  await page.getByRole('button', { name: /Tìm thông số & thêm vào thư viện/ }).click();
+  await expect(page.getByLabel('Năm ra mắt')).toHaveValue('1994');
+  await expect(page.locator('.ai-panel')).toContainText('không tra được web');
+  await expect(page.getByLabel('Tên nguồn')).toHaveValue('');
+  await page.getByRole('button', { name: 'Lưu đóng góp' }).click();
+  await expect(page.getByText(/Ghi nguồn giúp mình/)).toBeVisible();
+});

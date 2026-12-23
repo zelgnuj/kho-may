@@ -962,4 +962,6 @@ export const en: Record<string, string> = {
   "Không kết nối được máy chủ": "Can't reach the server",
   "Tra không được ({0})": "Lookup failed ({0})",
   "✦ Tìm thông số & thêm vào thư viện": "✦ Find specs & add to library",
+  "Điền sẵn bằng Gemini (không tra web), đã đối chiếu nguồn": "Prefilled with Gemini (no web search), checked against a source",
+  "Lần này Gemini không tra được web (gói miễn phí bị giới hạn), số liệu là theo hiểu biết sẵn của AI, chưa có nguồn. Kiểm tra kỹ và tự ghi nguồn thật trước khi lưu.": "Gemini couldn't search the web this time (free tier limit), so these values come from the AI's own knowledge, with no source. Check them carefully and add a real source before saving.",
 };

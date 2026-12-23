@@ -17,6 +17,8 @@ export interface SpecLookup {
   width_mm?: number | null; height_mm?: number | null; depth_mm?: number | null; weight_g?: number | null;
   note_vi?: string | null;
   confidence?: 'high' | 'medium' | 'low';
+  /** false: Gemini trả lời theo hiểu biết sẵn, không tra web (gói miễn phí bị chặn tra Google) */
+  grounded?: boolean;
   sources?: { name: string; url: string }[];
 }
 
@@ -27,7 +29,8 @@ export async function lookupSpecs(brand: string, model: string, force = false): 
   const key = `specs:${fold(brand)}:${fold(model)}`;
   if (!force) {
     const cached = (await db.settings.get(key))?.value as { r: SpecLookup; at: number } | undefined;
-    if (cached && Date.now() - cached.at < 30 * DAY) return cached.r;
+    // Kết quả chưa tra web chỉ giữ 1 ngày, để hôm sau thử tra web lại
+    if (cached && Date.now() - cached.at < (cached.r.grounded === false ? DAY : 30 * DAY)) return cached.r;
   }
   if (!navigator.onLine) throw new Error(tx("Đang không có mạng"));
   const s = await db.settings.get('priceToken');

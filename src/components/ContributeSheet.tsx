@@ -120,10 +120,10 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
           if (val && (isAdd || !String(p[k]).trim())) { next[k] = val; filled.add(k); }
         });
         const src = (r.sources ?? []).find((x) => !/vertexaisearch|google\.com\/url/.test(x.url)) ?? r.sources?.[0];
-        if (src && !p.srcUrl.trim() && !p.srcName.trim()) {
+        if (r.grounded !== false && src && !p.srcUrl.trim() && !p.srcName.trim()) {
           next.srcName = tx("{0} (tra bằng AI)", src.name); next.srcUrl = src.url; filled.add('srcName'); filled.add('srcUrl');
         }
-        if (!p.why.trim()) next.why = tx("Điền sẵn bằng Gemini + Google Search, đã xem lại");
+        if (!p.why.trim()) next.why = r.grounded === false ? tx("Điền sẵn bằng Gemini (không tra web), đã đối chiếu nguồn") : tx("Điền sẵn bằng Gemini + Google Search, đã xem lại");
         return next;
       });
       setAliases(r.aliases ?? []);
@@ -236,7 +236,9 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
               {ai.filled.size ? tx("Đã điền sẵn {0} ô (viền cam)", [...ai.filled].filter((k) => !k.startsWith('src')).length) : tx("Không có ô trống nào cần điền")}
               {' · '}{ai.r.confidence === 'high' ? tx("độ tin cậy cao") : ai.r.confidence === 'medium' ? tx("độ tin cậy vừa") : tx("độ tin cậy thấp")}
             </span>
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("AI có thể sai. Đối chiếu với nguồn trước khi lưu.")}</span>
+            {ai.r.grounded === false
+              ? <span className="warn" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("Lần này Gemini không tra được web (gói miễn phí bị giới hạn), số liệu là theo hiểu biết sẵn của AI, chưa có nguồn. Kiểm tra kỹ và tự ghi nguồn thật trước khi lưu.")}</span>
+              : <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("AI có thể sai. Đối chiếu với nguồn trước khi lưu.")}</span>}
             {!!ai.r.sources?.length && (
               <span className="ai-sources">{ai.r.sources.map((x, i) => <a key={x.url + i} href={x.url} target="_blank" rel="noreferrer">{x.name}</a>)}</span>
             )}

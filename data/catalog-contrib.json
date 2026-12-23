@@ -354,6 +354,65 @@
       "source": {
         "name": "Common"
       }
+    },
+    {
+      "id": "pentax-espio-120sw-ii",
+      "action": "add",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "brand": "Pentax",
+        "model": "Espio 120SW ii",
+        "release": {
+          "year": 2003
+        },
+        "camera_type": "compact",
+        "media": "film",
+        "film": {
+          "format": "135",
+          "iso_min": 25,
+          "iso_max": 3200
+        },
+        "lens": {
+          "kind": "built_in",
+          "configurations": [
+            {
+              "role": "taking_lens",
+              "focal_length_min_mm": 38,
+              "focal_length_max_mm": 120,
+              "max_aperture_wide_f": 4.8,
+              "max_aperture_tele_f": 12.5
+            }
+          ]
+        },
+        "shutter": {
+          "slowest_s": 0.3333333333333333,
+          "fastest_s": 0.0033333333333333335
+        },
+        "body": {
+          "measurements": [
+            {
+              "width_mm": 110.5,
+              "height_mm": 59.5,
+              "depth_mm": 39.5
+            }
+          ],
+          "weights": [
+            {
+              "g": 180
+            }
+          ]
+        },
+        "text_vi": {
+          "focus": "Lấy nét tự động hồng ngoại thụ động, khoảng lấy nét từ 0,5 m đến vô cực",
+          "exposure": "Tự động (program AE)",
+          "battery": "1 × CR2",
+          "note": "Máy ảnh compact phim 35mm siêu nhỏ gọn với ống kính zoom 38-120mm, thân máy vỏ nhôm thời trang."
+        }
+      },
+      "source": {
+        "name": "Common"
+      }
     }
   ]
 }

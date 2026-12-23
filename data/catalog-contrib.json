@@ -483,6 +483,26 @@
         "name": "Canon Camera Museum",
         "url": "https://global.canon/en/c-museum/product/film128.html"
       }
+    },
+    {
+      "id": "yashica-electro-35-gx",
+      "action": "edit",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "sample_image": {
+          "url": "https://live.staticflickr.com/2600/3754494717_cf2353a4ca_b.jpg",
+          "page": "https://www.flickr.com/photos/25614184@N02/3754494717",
+          "artist": "littledropofpoison",
+          "license": "CC BY 2.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/2.0/",
+          "provider": "Flickr"
+        }
+      },
+      "source": {
+        "name": "Yashica instruction manual",
+        "url": "https://www.cameramanuals.org/yashica_pdf/yashica_electro_35_gx.pdf"
+      }
     }
   ]
 }

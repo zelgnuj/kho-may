@@ -413,6 +413,54 @@
       "source": {
         "name": "Common"
       }
+    },
+    {
+      "id": "nikon-fe",
+      "action": "edit",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "release": {
+          "year": 1978
+        },
+        "camera_type": "slr",
+        "media": "film",
+        "film": {
+          "format": "135",
+          "iso_min": 12,
+          "iso_max": 4000
+        },
+        "lens": {
+          "kind": "built_in"
+        },
+        "shutter": {
+          "slowest_s": 8,
+          "fastest_s": 0.001
+        },
+        "body": {
+          "measurements": [
+            {
+              "width_mm": 142.5,
+              "height_mm": 90,
+              "depth_mm": 57.5
+            }
+          ],
+          "weights": [
+            {
+              "g": 590
+            }
+          ]
+        },
+        "text_vi": {
+          "focus": "Lấy nét thủ công qua ống kính",
+          "exposure": "Tự động ưu tiên độ mở, đo sáng TTL mở khẩu",
+          "battery": "2 × SR44 hoặc LR44",
+          "note": "Máy ảnh SLR bán chuyên dùng phim 35mm thuộc dòng compact đời đầu của Nikon, hỗ trợ phơi sáng tự động ưu tiên khẩu độ và màn trập điện tử."
+        }
+      },
+      "source": {
+        "name": "Common"
+      }
     }
   ]
 }

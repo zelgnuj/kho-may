@@ -304,7 +304,14 @@ export async function startSync() {
 
 const SITE = typeof window !== 'undefined' ? window.location.origin : 'https://kho-may.vercel.app';
 
+/** Lỗi không tới được máy chủ: Safari "Load failed", Chrome "Failed to fetch", Firefox "NetworkError", hoặc máy chủ tạm dừng (5xx) */
+export function isNetworkError(msg: string) {
+  return /load failed|failed to fetch|networkerror|network request failed|fetch failed|timed? ?out|^\{\}$|upstream|5\d\d|service unavailable/i.test(msg);
+}
+export const NETWORK_MSG = () => tx("Không kết nối được máy chủ đồng bộ (có thể máy chủ đang tạm nghỉ hoặc mạng chập chờn). Dữ liệu trên máy vẫn an toàn — thử lại sau ít phút.");
+
 function authError(msg: string): Error {
+  if (!msg || isNetworkError(msg)) return new Error(NETWORK_MSG());
   if (/invalid login credentials/i.test(msg)) return new Error(tx("Sai email hoặc mật khẩu"));
   if (/email not confirmed/i.test(msg)) return new Error(tx("Email chưa được xác nhận — mở thư xác nhận Supabase gửi, bấm link, rồi đăng nhập lại"));
   if (/already registered|already exists/i.test(msg)) return new Error(tx("Email này đã có tài khoản — chuyển sang Đăng nhập"));

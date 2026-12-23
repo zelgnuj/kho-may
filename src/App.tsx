@@ -1,7 +1,8 @@
 import Showcase from './pages/Showcase';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
-import { useSettings } from './db';
+import { Link, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
+import { db, useSettings } from './db';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { preferredCurrency, setDisplayMoney } from './lib/format';
 import { refreshRates } from './lib/rates';
 import { BottomNav, PriceProgress } from './components/ui';
@@ -14,6 +15,7 @@ import FilmPage from './pages/Film';
 import { AuthLanding } from './components/Account';
 import { Welcome } from './components/Welcome';
 import { useSync } from './lib/sync';
+import { tx } from './lib/i18n';
 import WishlistPage, { WishDetail, WishEdit } from './pages/Wishlist';
 import SettingsPage from './pages/Settings';
 
@@ -91,10 +93,13 @@ export default function App() {
   const sync = useSync();
   const [skipLogin, setSkipLogin] = useState(() => { try { return sessionStorage.getItem('skip-login') === '1'; } catch { return false; } });
   const landing = /^\/(xac-nhan|dat-lai-mat-khau)/.test(loc.pathname);
+  const localCount = useLiveQuery(() => db.cameras.filter((c) => !c.deletedAt).count(), []);
 
-  // Chưa đăng nhập → màn chào (cài app + đăng nhập) trước khi vào app
-  if (!landing && !sync.ready) return <div className="app" />;
-  if (!landing && !sync.session && !skipLogin) {
+  // Màn chào (cài app + đăng nhập) chỉ cho máy chưa có dữ liệu. Máy đã có dữ liệu thì luôn vào thẳng app:
+  // bị đăng xuất (máy chủ tạm nghỉ, phiên hết hạn) chỉ hiện một dải nhắc, không chặn cả app.
+  if (!landing && (!sync.ready || localCount === undefined)) return <div className="app" />;
+  const signedOut = sync.ready && !sync.session;
+  if (!landing && signedOut && !skipLogin && localCount === 0) {
     return (
       <div className="app">
         <Welcome onSkip={() => { try { sessionStorage.setItem('skip-login', '1'); } catch { /* bỏ qua */ } setSkipLogin(true); }} />
@@ -107,6 +112,7 @@ export default function App() {
 
   return (
     <div className="app">
+      {signedOut && localCount! > 0 && !hideNav && !loc.pathname.startsWith('/cai-dat') && <SignedOutBar />}
       <Routes>
         <Route path="/" element={<Collection />} />
         <Route path="/may/:id" element={<Detail />} />
@@ -129,6 +135,19 @@ export default function App() {
       <PriceProgress raised={!hideNav} />
       {!hideNav && <BottomNav />}
       {msg && <div className="toast" role="status">{msg}</div>}
+    </div>
+  );
+}
+
+/** Dải nhắc khi chưa đăng nhập nhưng máy đã có dữ liệu: app vẫn dùng bình thường, chỉ chưa đồng bộ */
+function SignedOutBar() {
+  const [hidden, setHidden] = useState(() => { try { return sessionStorage.getItem('hide-signed-out') === '1'; } catch { return false; } });
+  if (hidden) return null;
+  return (
+    <div className="signed-out-bar" role="status">
+      <span>{tx("Chưa đăng nhập · dữ liệu chỉ lưu trên máy này")}</span>
+      <Link to="/cai-dat/tai-khoan">{tx("Đăng nhập")}</Link>
+      <button type="button" aria-label={tx("Ẩn")} onClick={() => { try { sessionStorage.setItem('hide-signed-out', '1'); } catch { /* bỏ qua */ } setHidden(true); }}>×</button>
     </div>
   );
 }

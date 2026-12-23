@@ -489,3 +489,9 @@ button.nav-add { border: 0; cursor: pointer; }
 
 /* Ô tìm trong sheet: dính ngay dưới tiêu đề khi cuộn danh sách */
 .sheet .sheet-search { flex: none; position: sticky; top: 44px; z-index: 1; box-shadow: 0 -14px 0 #151413, 0 6px 0 #151413; }
+
+/* Dải nhắc chưa đăng nhập */
+.signed-out-bar { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: 12px; padding: calc(var(--safe-top, 0px) + 8px) 16px 8px; background: #2A2113; border-bottom: 1px solid rgba(232, 163, 61, .25); font-size: 13px; color: var(--text-2); }
+.signed-out-bar span { flex: 1; min-width: 0; }
+.signed-out-bar a { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.signed-out-bar button { border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; padding: 4px 2px; cursor: pointer; }

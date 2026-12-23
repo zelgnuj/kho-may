@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockApis } from './helpers';
+import { importSample, mockApis } from './helpers';
 import { FakeSupabase } from './fakeSupabase';
 
 test('người mới: màn chào → hướng dẫn cài app → tạo tài khoản → vào app', async ({ browser }) => {
@@ -31,4 +31,30 @@ test('người mới: màn chào → hướng dẫn cài app → tạo tài kho�
   await page.getByRole('button', { name: 'Đăng xuất, giữ dữ liệu trên máy' }).click();
   await expect(page.locator('.welcome')).toBeVisible();
   await ctx.close();
+});
+
+test('bị đăng xuất khi máy đã có dữ liệu: vào thẳng app, chỉ hiện dải nhắc đăng nhập', async ({ page }) => {
+  await mockApis(page);
+  await importSample(page);
+  // Mở lại như một lần mở app mới: không còn cờ "dùng tạm", không có phiên đăng nhập
+  await page.addInitScript(() => { try { sessionStorage.clear(); } catch { /* */ } });
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto('/');
+  await expect(page.getByRole('navigation', { name: 'Điều hướng chính' })).toBeVisible();
+  const bar = page.locator('.signed-out-bar');
+  await expect(bar).toContainText('Chưa đăng nhập');
+  await bar.getByRole('link', { name: 'Đăng nhập' }).click();
+  await expect(page).toHaveURL(/\/cai-dat\/tai-khoan$/);
+});
+
+test('đăng nhập khi máy chủ không tới được: báo lỗi dễ hiểu thay cho "Load failed"', async ({ page }) => {
+  await mockApis(page, { welcome: true });
+  await page.route('**/*.supabase.co/auth/v1/token**', (r) => r.abort('failed'));
+  await page.goto('/');
+  await page.getByRole('button', { name: /Dùng luôn trên trình duyệt này/ }).click();
+  await page.getByLabel('Email').fill('lam@example.com');
+  await page.getByLabel('Mật khẩu').fill('matkhau123');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).last().click();
+  await expect(page.getByText(/Không kết nối được máy chủ đồng bộ/)).toBeVisible();
+  await expect(page.getByText(/Load failed|Failed to fetch/)).toHaveCount(0);
 });

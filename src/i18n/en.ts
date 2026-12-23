@@ -935,4 +935,6 @@ export const en: Record<string, string> = {
   "Tiền tráng {0}": "Developing {0}",
   "Trung bình / cuộn": "Average / roll",
   "Chờ tráng trung bình": "Average wait to develop",
+  "Chưa đăng nhập · dữ liệu chỉ lưu trên máy này": "Not signed in · data is only on this device",
+  "Không kết nối được máy chủ đồng bộ (có thể máy chủ đang tạm nghỉ hoặc mạng chập chờn). Dữ liệu trên máy vẫn an toàn — thử lại sau ít phút.": "Can't reach the sync server (it may be paused, or the connection is unstable). Your data on this device is safe — try again in a few minutes.",
 };

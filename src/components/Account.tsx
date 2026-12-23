@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { db, setSetting, useSettings } from '../db';
-import { sendReset, sessionFromUrlHash, setNewPassword, signIn, signOut, signUp, syncNow, useSync } from '../lib/sync';
+import { NETWORK_MSG, isNetworkError, sendReset, sessionFromUrlHash, setNewPassword, signIn, signOut, signUp, syncNow, useSync } from '../lib/sync';
 import { Segmented } from './ui';
 import { toast } from '../lib/toast';
 import { SubPage } from './SubPage';
@@ -101,14 +101,14 @@ export function AuthForm() {
         await signIn(mail, password);
         toast(tx("Đã đăng nhập · đang đồng bộ"));
       }
-    } catch (x) { setErr(x instanceof Error ? x.message : tx("Không thực hiện được")); }
+    } catch (x) { setErr(x instanceof Error ? (isNetworkError(x.message) ? NETWORK_MSG() : x.message) : tx("Không thực hiện được")); }
     finally { setBusy(false); }
   };
   const forgot = async () => {
     if (!okEmail) { setErr(tx("Nhập email trước, rồi bấm Quên mật khẩu")); return; }
     setBusy(true); setErr(''); setInfo('');
     try { await sendReset(mail); setInfo(tx("Đã gửi link đặt lại mật khẩu tới {0}. Mở link, đặt mật khẩu mới, rồi quay lại app đăng nhập.", mail)); }
-    catch (x) { setErr(x instanceof Error ? x.message : tx("Không gửi được")); }
+    catch (x) { setErr(x instanceof Error ? (isNetworkError(x.message) ? NETWORK_MSG() : x.message) : tx("Không gửi được")); }
     finally { setBusy(false); }
   };
 

@@ -224,6 +224,71 @@
       "source": {
         "name": "Cơ bản"
       }
+    },
+    {
+      "id": "pentax-espio-mini",
+      "action": "add",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "brand": "Pentax",
+        "model": "Espio Mini",
+        "release": {
+          "year": 1994
+        },
+        "camera_type": "compact",
+        "media": "film",
+        "film": {
+          "format": "135",
+          "iso_min": 25,
+          "iso_max": 3200
+        },
+        "lens": {
+          "kind": "built_in",
+          "configurations": [
+            {
+              "role": "taking_lens",
+              "focal_length_min_mm": 32,
+              "focal_length_max_mm": 32,
+              "max_aperture_wide_f": 3.5,
+              "max_aperture_tele_f": 3.5,
+              "elements": 3,
+              "groups": 3
+            }
+          ]
+        },
+        "shutter": {
+          "slowest_s": 0.002857142857142857,
+          "fastest_s": 0.0025
+        },
+        "body": {
+          "measurements": [
+            {
+              "width_mm": 105,
+              "height_mm": 54,
+              "depth_mm": 34
+            }
+          ],
+          "weights": [
+            {
+              "g": 155
+            }
+          ]
+        },
+        "text_vi": {
+          "focus": "Lấy nét tự động hồng ngoại, gần nhất 0,3 m",
+          "exposure": "Tự động (program)",
+          "battery": "1 × CR123A",
+          "note": "Máy ảnh ngắm chụp siêu nhỏ gọn cao cấp, nổi tiếng với thấu kính 32mm f/3.5 sắc nét và thiết kế vỏ nhôm sang trọng."
+        },
+        "aliases": [
+          "UC-1"
+        ]
+      },
+      "source": {
+        "name": "Common"
+      },
+      "note": "Common"
     }
   ]
 }

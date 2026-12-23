@@ -461,6 +461,28 @@
       "source": {
         "name": "Common"
       }
+    },
+    {
+      "id": "canon-autoboy-prisma",
+      "action": "edit",
+      "at": "2026-12-23",
+      "by": "ndllxxi",
+      "set": {
+        "text_vi": {
+          "note": "Máy ảnh du lịch dòng Autoboy nổi bật với thiết kế nhỏ gọn và ống kính 35mm f/3.5."
+        },
+        "commons_file": "Canon SureShot Ace.jpg",
+        "aliases": [
+          "PRIMA SHOT",
+          "SURE SHOT ACE",
+          "Canon Sure Shot Prisma",
+          "Canon Prima"
+        ]
+      },
+      "source": {
+        "name": "Canon Camera Museum",
+        "url": "https://global.canon/en/c-museum/product/film128.html"
+      }
     }
   ]
 }

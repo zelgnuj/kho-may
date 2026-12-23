@@ -183,6 +183,47 @@
         "name": "OM Digital Solutions Product History",
         "url": "https://www.om-digitalsolutions.com/en/product-history/index.html"
       }
+    },
+    {
+      "id": "rollei-35",
+      "action": "edit",
+      "at": "2026-12-17",
+      "by": "ndllxxi",
+      "set": {
+        "release": {
+          "year": 1966
+        },
+        "film": {
+          "format": "135",
+          "iso_min": 25,
+          "iso_max": 1600
+        },
+        "lens": {
+          "kind": "built_in",
+          "configurations": [
+            {
+              "role": "taking_lens",
+              "focal_length_min_mm": 40,
+              "focal_length_max_mm": 40,
+              "max_aperture_wide_f": 3.5,
+              "max_aperture_tele_f": 3.5,
+              "elements": 4,
+              "groups": 3
+            }
+          ]
+        },
+        "shutter": {
+          "slowest_s": 0.5,
+          "fastest_s": 0.002
+        },
+        "text_vi": {
+          "focus": "Zone Focus",
+          "battery": "Px625"
+        }
+      },
+      "source": {
+        "name": "Cơ bản"
+      }
     }
   ]
 }

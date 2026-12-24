@@ -340,6 +340,6 @@ test('ảnh mẫu từ Flickr (Openverse): chọn được, lưu thành sample_i
     return rows.find((r) => r.key === 'catalogContrib')?.value?.[0]?.c?.set?.sample_image ?? null;
   }).toEqual({ url: 'https://live.staticflickr.com/espio.jpg', page: 'https://flickr.com/p/9', artist: 'Cam', license: 'CC BY 2.0', provider: 'Flickr' });
   // ảnh mẫu hiện ngay ở trang máy, ghi công đúng nguồn
-  await page.getByRole('button', { name: 'Đóng' }).click();
+  await page.getByLabel('Đóng').click();
   await expect(page.locator('.spec-card')).toContainText('Cam, CC BY 2.0 · Flickr');
 });

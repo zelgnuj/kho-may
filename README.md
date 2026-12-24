@@ -32,7 +32,13 @@ Vercel: Import repo → Framework "Vite" → Deploy (`vercel.json` đã có rewr
 
 1. **CompSniper** — giá **đã bán** trên eBay (gói miễn phí 100 lượt/tháng, 1 lượt = 1 máy).
 2. **eBay Browse API** — giá **đang rao** (đồ cũ, Mua ngay), dùng khi CompSniper hết lượt hoặc thiếu dữ liệu.
-3. **Claude + tìm kiếm web** — tùy chọn, tốn phí, chỉ chạy khi có `PRICE_TOKEN`.
+3. **Claude + tìm kiếm web** — tùy chọn, tốn phí, chỉ chạy cho người gửi đúng `PRICE_TOKEN`.
+
+Tra giá và tra thông số chỉ dành cho người đã đăng nhập (`api/_guard.ts` hỏi Supabase xem phiên có thật không):
+
+- Mỗi tài khoản có 60 lượt tra giá mới mỗi tháng và 40 lượt tra thông số mỗi ngày. Nguồn ngoài hỏng thì không mất lượt.
+- Kết quả giữ chung cho mọi tài khoản: giá 14 ngày, thông số 30 ngày. Mẫu vừa có người tra thì dùng lại, không tốn lượt.
+- Số lượt và kết quả chung nằm trong Vercel Runtime Cache, không cần cài gì. Đây là bộ nhớ đệm: khi đầy, Vercel có thể bỏ mục lâu không dùng (khi đó tra lại, hoặc đếm lại từ đầu).
 
 Mỗi nguồn đều lọc tiêu đề đúng mẫu (loại biến thể như XA2, OM-2 SP, R1s), loại máy hỏng / phụ kiện / lô, bỏ giá ngoại lai (IQR) rồi lấy trung vị.
 
@@ -42,8 +48,9 @@ Biến môi trường trong Vercel → Settings → Environment Variables (cần
 |---|---|
 | `COMPSNIPER_API_KEY` | Khóa `cs_…` từ compsniper.com |
 | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` | Keyset **Production** trên developer.ebay.com |
-| `PRICE_TOKEN` | Tùy chọn; nếu đặt, nhập giống hệt vào Cài đặt trong app |
-| `ANTHROPIC_API_KEY` | Tùy chọn; dự phòng bằng Claude (chỉ chạy khi có `PRICE_TOKEN`) |
+| `PRICE_TOKEN` | Tùy chọn; mã của chủ dự án, nhập giống hệt vào Cài đặt trong app thì không bị đếm lượt |
+| `PRICE_LIMIT` / `SPECS_LIMIT` | Tùy chọn; đổi số lượt mỗi tài khoản (mặc định 60 mỗi tháng / 40 mỗi ngày) |
+| `ANTHROPIC_API_KEY` | Tùy chọn; dự phòng bằng Claude (chỉ chạy cho người gửi đúng `PRICE_TOKEN`) |
 
 Yahoo! Auction JP không còn API công khai (đóng từ 2/2018) nên không được tích hợp tự động; màn Nhập tay vẫn có link mở trang kết quả đã bán của Yahoo.
 

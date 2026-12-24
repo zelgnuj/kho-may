@@ -2,7 +2,7 @@ import { specRows } from '../lib/specs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addPhotos, addPrice, db, deleteCamera, finishRoll, patchCamera, uid, useSettings, type Camera, type Currency, type LensSpec, type Photo } from '../db';
+import { addPhotos, addPrice, db, deleteCamera, finishRoll, getSettings, patchCamera, uid, useSettings, type Camera, type Currency, type LensSpec, type Photo } from '../db';
 import { CONDITIONS, TYPE_LABEL, isZoom, lensLabel, fmtDate, fmtTs, median, money, normalizeMoneyInput, parseMoney, purchaseVND, signedValue, toVND, todayISO, valueLabel } from '../lib/format';
 import { changePct } from '../lib/stats';
 import { compressImage, useObjectURL } from '../lib/images';
@@ -91,7 +91,7 @@ export default function Detail() {
     setLooking(true);
     try {
       const v = await refreshCameraPrice(cam, 'manual');
-      toast(v != null ? tx("Giá thị trường: {0} · còn {1} lượt", valueLabel(v), left - 1) : tx("Chưa tìm được dữ liệu giá đủ tin cậy"));
+      toast(v != null ? tx("Giá thị trường: {0} · còn {1} lượt", valueLabel(v), remainingQuota(await getSettings())) : tx("Chưa tìm được dữ liệu giá đủ tin cậy"));
     } catch (e) {
       toast(e instanceof Error ? e.message : tx("Lỗi khi tra giá"));
     } finally {

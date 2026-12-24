@@ -2,23 +2,20 @@
  * POST /api/specs { brand, model } — nhờ Gemini tra Google (camera-wiki, trang hãng, sách hướng dẫn…) rồi trả về
  * thông số của một mẫu máy ảnh, đúng các ô của bảng "Thêm mẫu / Sửa thông số" trong app, kèm nguồn.
  * App chỉ ĐIỀN SẴN vào bảng; người dùng xem lại rồi mới lưu đóng góp vào thư viện.
+ * Phải đăng nhập, mỗi tài khoản có số lượt riêng mỗi ngày, kết quả giữ chung cho mọi người (xem _guard.ts).
+ * Gửi kèm fresh: true để bỏ qua kết quả giữ chung và tra lại.
  *
  * Biến môi trường trên Vercel:
  *   GEMINI_API_KEY — bắt buộc (Google AI Studio, gói miễn phí dùng được)
  *   GEMINI_MODEL   — tùy chọn, mặc định gemini-3.5-flash-lite (Google ngừng model cũ thì tự chuyển sang model họ gợi ý)
- *   PRICE_TOKEN    — tùy chọn; nếu đặt, app phải gửi đúng mã này trong header x-kho-token (chống người lạ dùng hết hạn mức)
+ *   PRICE_TOKEN    — tùy chọn; mã của chủ dự án, gửi đúng mã (header x-kho-token) thì không bị đếm lượt
+ *   SPECS_LIMIT    — tùy chọn; lượt tra mỗi ngày cho một tài khoản, mặc định 40
  */
+import { DAY, giveBack, identify, modelSlug, outOfQuota, readShared, takeOne, writeShared } from './_guard.js';
 
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 
 const KINDS = ['compact', 'rangefinder', 'slr', 'half', 'tlr', 'instant', 'dig-compact', 'dig-mirrorless', 'dig-slr', 'dig-rangefinder'];
-
-function safeEqual(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let r = 0;
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return r === 0;
-}
 
 function prompt(brand: string, model: string, search = true) {
   return `Find the technical specifications of the camera "${brand} ${model}".
@@ -59,14 +56,25 @@ const strOrNull = (v: unknown, max = 200) => (typeof v === 'string' && v.trim() 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Chỉ nhận POST' });
   const apiKey = process.env.GEMINI_API_KEY;
-  const token = process.env.PRICE_TOKEN;
   if (!apiKey) return res.status(503).json({ error: 'Máy chủ chưa bật tra thông số (cần GEMINI_API_KEY trên Vercel)' });
-  if (token && !safeEqual(String(req.headers['x-kho-token'] ?? ''), token)) return res.status(401).json({ error: 'Sai mã truy cập' });
+  const who = await identify(req);
+  if ('status' in who) return res.status(who.status).json({ error: who.error, code: who.code });
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body ?? {};
   const brand = String(body.brand ?? '').trim().slice(0, 60);
   const model = String(body.model ?? '').trim().slice(0, 80);
   if (!brand || !model) return res.status(400).json({ error: 'Thiếu hãng hoặc tên mẫu' });
+
+  const key = `specs:v1:${modelSlug(brand, model)}`;
+  const kept = body.fresh ? null : await readShared<Record<string, unknown>>(key);
+  if (kept) return res.status(200).json(kept);
+  const turn = await takeOne(who, 'specs');
+  if (!turn.ok) return res.status(429).json(outOfQuota(turn.quota!));
+  /** Trả kết quả và giữ lại cho người sau; chưa tra được web hoặc không thấy thì chỉ giữ 1 ngày */
+  const answer = async (out: Record<string, unknown>) => {
+    await writeShared(key, out, out.found && out.grounded ? 30 * DAY : DAY);
+    return res.status(200).json(out);
+  };
 
   try {
     const call = (name: string, search: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
@@ -97,6 +105,7 @@ export default async function handler(req: any, res: any) {
       if (r2.ok) { r = r2; data = d2; grounded = false; }
       else if (r2.status === 429 || r.status === 429) {
         const why = blocked || String(d2?.error?.message ?? '');
+        await giveBack(who, 'specs');
         const when = /per ?day|PerDay|daily/i.test(why) ? 'hết lượt hôm nay' : /per ?minute|PerMinute/i.test(why) ? 'quá nhiều lượt trong 1 phút, đợi chút rồi thử lại' : 'đang bị giới hạn';
         return res.status(429).json({ error: `Gemini ${when}. Google báo: ${why.slice(0, 300)}` });
       } else { r = r2; data = d2; }
@@ -107,7 +116,7 @@ export default async function handler(req: any, res: any) {
     const m = text.match(/```json\s*([\s\S]*?)```/i);
     let p: Record<string, any>;
     try { p = JSON.parse(m ? m[1] : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { return res.status(200).json({ found: false }); }
-    if (!p || p.found === false) return res.status(200).json({ found: false });
+    if (!p || p.found === false) return answer({ found: false });
 
     // Nguồn: những trang Gemini ghi, rồi tới những trang Google Search nó thật sự dùng (groundingChunks)
     const seen = new Set<string>();
@@ -119,7 +128,7 @@ export default async function handler(req: any, res: any) {
     if (grounded) (Array.isArray(p.sources) ? p.sources : []).forEach((s: any) => add(s?.url, s?.name));
     (cand?.groundingMetadata?.groundingChunks ?? []).forEach((c: { web?: { uri?: string; title?: string } }) => add(c.web?.uri, c.web?.title));
 
-    return res.status(200).json({
+    return answer({
       found: true,
       brand: strOrNull(p.brand, 60) ?? brand, model: strOrNull(p.model, 80) ?? model,
       aliases: (Array.isArray(p.aliases) ? p.aliases : []).filter((a: unknown) => typeof a === 'string').slice(0, 6),
@@ -142,6 +151,7 @@ export default async function handler(req: any, res: any) {
       sources
     });
   } catch (e) {
+    await giveBack(who, 'specs');
     return res.status(502).json({ error: e instanceof Error ? e.message : 'Lỗi' });
   }
 }

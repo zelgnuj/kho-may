@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { addPrice, db, getSettings, patchCamera, patchWish, setSetting, type Camera, type PriceSource, type Settings, type WishItem } from '../db';
+import { apiMessage, postApi } from './api';
+import { syncState } from './sync';
 import { tx } from './i18n';
 
 export interface LookupResult {
@@ -15,6 +17,8 @@ export interface LookupResult {
   compsniperUsed?: boolean;
   /** CompSniper báo hết lượt tháng này */
   compsniperExhausted?: boolean;
+  /** Số lượt máy chủ đếm cho tài khoản này (không có khi dùng mã PRICE_TOKEN) */
+  quota?: { used: number; limit: number };
 }
 
 export class PriceError extends Error {
@@ -37,18 +41,22 @@ export function normalizeUsage(u: PriceUsage | undefined): PriceUsage {
   return base.day === d ? base : { ...base, day: d, dayAuto: 0 };
 }
 
-async function recordUsage(kind: 'auto' | 'manual', exhausted: boolean) {
+/** Ghi lại số lượt sau mỗi lần tra. Máy chủ đếm theo tài khoản nên số của máy chủ luôn đúng hơn số đếm trên máy. */
+async function recordUsage(kind: 'auto' | 'manual', r: Partial<LookupResult>) {
   const s = await getSettings();
+  const limit = r.quota?.limit ?? s.monthlyQuota;
+  if (limit !== s.monthlyQuota) await setSetting('monthlyQuota', limit);
   const u = normalizeUsage(s.priceUsage);
-  const next: PriceUsage = {
+  const exhausted = !!r.compsniperExhausted;
+  const one = r.compsniperUsed && !exhausted ? 1 : 0;
+  const auto = kind === 'auto' ? one : 0;
+  await setSetting('priceUsage', {
     ...u,
-    total: exhausted ? Math.max(u.total, s.monthlyQuota) : u.total + 1,
-    auto: kind === 'auto' ? u.auto + 1 : u.auto,
-    dayAuto: kind === 'auto' ? u.dayAuto + 1 : u.dayAuto,
+    total: r.quota ? r.quota.used : exhausted ? Math.max(u.total, limit) : u.total + one,
+    auto: u.auto + auto,
+    dayAuto: u.dayAuto + auto,
     exhausted: u.exhausted || exhausted
-  };
-  await setSetting('priceUsage', next);
-  return next;
+  });
 }
 
 /** Số lượt còn lại trong tháng (toàn bộ) */
@@ -60,27 +68,22 @@ export function remainingQuota(s: Settings) {
 /* ---------- Gọi API ---------- */
 
 async function callApi(token: string, body: unknown) {
-  let res: Response;
-  try {
-    res = await fetch('/api/price', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(token ? { 'x-kho-token': token } : {}) },
-      body: JSON.stringify(body)
-    });
-  } catch {
-    throw new PriceError(tx("Không có mạng"), true);
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (data?.compsniperUsed) await recordUsage('manual', !!data.compsniperExhausted);
-    const fatal = res.status === 401 || res.status === 503 || res.status === 404 || res.status === 405;
-    throw new PriceError(data?.error ?? tx("Lỗi {0}", res.status), fatal);
+  const res = await postApi('/api/price', body, token).catch(() => null);
+  if (!res) throw new PriceError(tx("Không có mạng"), true);
+  const { ok, status, data } = res;
+  if (!ok) {
+    if (data?.compsniperUsed || data?.quota) await recordUsage('manual', data);
+    // Lỗi mà máy nào tra cũng gặp thì dừng cả hàng đợi
+    const fatal = [401, 404, 405, 429, 503].includes(status);
+    throw new PriceError(apiMessage(status, data), fatal);
   }
   return data;
 }
 
 export async function pingPriceApi(token: string): Promise<{ providers: string[]; protected: boolean }> {
-  return callApi(token, { ping: true });
+  const r = await callApi(token, { ping: true });
+  if (r.quota) await recordUsage('manual', r);
+  return r;
 }
 
 export const modelKey = (c: Pick<Camera, 'brand' | 'model'>) => `${c.brand}|${c.model}`.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -97,7 +100,7 @@ export async function refreshCameraPrice(cam: Camera, kind: 'auto' | 'manual' = 
     brand: cam.brand, model: cam.model, type: cam.type, format: cam.format,
     condition: cam.condition, lenses: cam.lenses.map((l) => l.name)
   });
-  if (r.compsniperUsed) await recordUsage(kind, !!r.compsniperExhausted);
+  await recordUsage(kind, r);
 
   const key = modelKey(cam);
   const siblings = (await db.cameras.toArray()).filter((c) => !c.deletedAt && c.status === 'owned' && modelKey(c) === key);
@@ -142,7 +145,7 @@ export async function refreshWishPrice(w: WishItem, kind: 'auto' | 'manual' = 'm
   const s = await getSettings();
   if (remainingQuota(s) <= 0) throw new PriceError(tx("Đã dùng hết {0} lượt tra giá của tháng này", s.monthlyQuota), true);
   const r: LookupResult = await callApi(s.priceToken, { brand: w.brand, model: w.model, type: w.type, format: '', condition: '', lenses: [] });
-  if (r.compsniperUsed) await recordUsage(kind, !!r.compsniperExhausted);
+  await recordUsage(kind, r);
   const key = modelKey(w);
   await applyToWishlist(key, r, w);
   if (r.vnd.median != null) {
@@ -209,8 +212,15 @@ export async function runPriceQueue(cams: Camera[], opts: { silent?: boolean; ki
  *  - Máy cùng mẫu dùng chung 1 lượt.
  */
 export async function autoRefreshStale() {
-  const s = await getSettings();
-  if (!s.autoPrice || !navigator.onLine) return;
+  let s = await getSettings();
+  if (!navigator.onLine) return;
+  if (!syncState().session && !s.priceToken) return; // máy chủ chỉ tra cho người đã đăng nhập
+  // Máy tưởng đã hết lượt: hỏi lại số của máy chủ (không tốn lượt), vì số trên máy có thể cũ hoặc đếm theo cách cũ
+  if (remainingQuota(s) <= 0) {
+    try { await pingPriceApi(s.priceToken); } catch { return; }
+    s = await getSettings();
+  }
+  if (!s.autoPrice) return;
   const u = normalizeUsage(s.priceUsage);
   const autoLeft = Math.min(Math.max(0, s.autoBudget - u.auto), remainingQuota(s));
   if (autoLeft <= 0) return;

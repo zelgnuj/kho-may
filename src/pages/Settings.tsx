@@ -187,7 +187,7 @@ function PricePage() {
             options={[{ value: '30', label: tx("30 ngày") }, { value: '60', label: tx("60 ngày") }, { value: '90', label: tx("90 ngày") }]} />
         </div>
         <div className="field">{tx("Lượt dành cho tự động mỗi tháng")}<Segmented label={tx("Lượt tự động")} value={String(s.autoBudget)} onChange={(v) => setSetting('autoBudget', Number(v))}
-            options={[{ value: '30', label: '30' }, { value: '60', label: '60' }, { value: '80', label: '80' }]} />
+            options={[30, 60, 80].filter((n) => n <= s.monthlyQuota || n === s.autoBudget).map((n) => ({ value: String(n), label: String(n) }))} />
         </div>
       </section>
 
@@ -200,11 +200,11 @@ function PricePage() {
           {result && <span className={result.ok ? 'up' : 'down'} style={{ fontSize: 13, lineHeight: 1.5 }}>{result.msg}</span>}
         </div>
         <details>
-          <summary className="muted" style={{ fontSize: 13, minHeight: 36, display: 'flex', alignItems: 'center', cursor: 'pointer' }}>{tx("Mã truy cập (nếu có đặt PRICE_TOKEN)")}</summary>
+          <summary className="muted" style={{ fontSize: 13, minHeight: 36, display: 'flex', alignItems: 'center', cursor: 'pointer' }}>{tx("Mã của chủ dự án (PRICE_TOKEN, không bắt buộc)")}</summary>
           <input className="input mono" type="password" autoComplete="off" value={token}
             onChange={(e) => { setToken(e.target.value); setResult(null); }} onBlur={() => setSetting('priceToken', token.trim())} placeholder={tx("Để trống nếu không đặt")} />
         </details>
-        <span className="muted" style={{ fontSize: 11, lineHeight: 1.5 }}>{tx("Lượt được đếm trên thiết bị này. Gói miễn phí CompSniper:")}{' '}{s.monthlyQuota} {' '}{tx("lượt/tháng.")}</span>
+        <span className="muted" style={{ fontSize: 11, lineHeight: 1.5 }}>{tx("Cần đăng nhập để tra giá. Mỗi tài khoản có {0} lượt tra mới mỗi tháng; mẫu vừa có người tra trong 14 ngày thì dùng lại giá đó, không tốn lượt.", s.monthlyQuota)}</span>
       </section>
     </SubPage>
   );

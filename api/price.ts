@@ -1,5 +1,6 @@
 /**
  * POST /api/price — tự tra giá thị trường cho một mẫu máy.
+ * Phải đăng nhập, mỗi tài khoản có số lượt riêng, giá tra được giữ chung 14 ngày cho mọi người (xem _guard.ts).
  *
  * Thứ tự nguồn:
  *  1. CompSniper — giá ĐÃ BÁN trên eBay (gói miễn phí 100 lượt/tháng).
@@ -12,10 +13,12 @@
  * Biến môi trường trên Vercel (cần ít nhất một nguồn):
  *   COMPSNIPER_API_KEY — khóa CompSniper (cs_…)
  *   EBAY_CLIENT_ID, EBAY_CLIENT_SECRET — keyset Production của eBay Developers (bắt buộc cho nguồn eBay)
- *   PRICE_TOKEN       — tùy chọn; nếu đặt, app phải gửi đúng mã này (chống người lạ dùng hết hạn mức)
- *   ANTHROPIC_API_KEY — tùy chọn; bật dự phòng bằng Claude (chỉ chạy khi có PRICE_TOKEN để tránh tốn tiền)
+ *   PRICE_TOKEN       — tùy chọn; mã của chủ dự án, gửi đúng mã thì không bị đếm lượt
+ *   PRICE_LIMIT       — tùy chọn; lượt tra giá mới mỗi tháng cho một tài khoản, mặc định 60
+ *   ANTHROPIC_API_KEY — tùy chọn; bật dự phòng bằng Claude (tốn tiền nên chỉ chạy cho người có PRICE_TOKEN)
  *   CLAUDE_MODEL      — tùy chọn, mặc định claude-sonnet-5-5
  */
+import { DAY, giveBack, identify, modelSlug, outOfQuota, quotaOf, readShared, takeOne, writeShared } from './_guard.js';
 
 interface PriceBody {
   ping?: boolean;
@@ -36,13 +39,6 @@ interface Result {
   sampleSize: number | null;
   note: string;
   sources: { url: string; title: string }[];
-}
-
-function safeEqual(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let r = 0;
-  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return r === 0;
 }
 
 const quantile = (s: number[], q: number) => {
@@ -162,9 +158,8 @@ async function fromEbay(b: PriceBody, id: string, secret: string): Promise<Resul
 
 /* ---------------- CompSniper (giá ĐÃ BÁN trên eBay) ---------------- */
 
-let compsniperExhausted = false;
-
-async function fromCompSniper(b: PriceBody, key: string): Promise<Result | null> {
+/** 'exhausted': hết lượt tháng này; null: tra được nhưng không đủ dữ liệu */
+async function fromCompSniper(b: PriceBody, key: string): Promise<Result | null | 'exhausted'> {
   const brand = (b.brand ?? '').trim();
   const model = (b.model ?? '').trim();
   const keyword = `${brand} ${model}${b.type === 'DIG' ? '' : ' film camera'}`;
@@ -173,9 +168,7 @@ async function fromCompSniper(b: PriceBody, key: string): Promise<Result | null>
   url.searchParams.set('count', '100');
   const r = await fetch(url, { headers: { authorization: `Bearer ${key}` } });
   if (!r.ok) {
-    // Hết lượt / lỗi tạm thời → trả null để chuyển sang nguồn khác
-    if (r.status === 429 || r.status === 402) { compsniperExhausted = true; return null; }
-    if (r.status >= 500) return null;
+    if (r.status === 429 || r.status === 402) return 'exhausted';
     const d = await r.json().catch(() => ({}));
     throw new Error(`CompSniper: ${d?.error ?? d?.message ?? r.status}`);
   }
@@ -278,6 +271,10 @@ async function usdToVnd(): Promise<number | null> {
   } catch { return null; }
 }
 
+/** Giá giữ chung: chỉ lưu USD, tỷ giá luôn lấy mới. result = null: đã tra mà không đủ dữ liệu. */
+interface Shared { result: Result | null; at: number }
+const KEEP = 14 * DAY;
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Chỉ nhận POST' });
 
@@ -285,50 +282,77 @@ export default async function handler(req: any, res: any) {
   const ebayId = process.env.EBAY_CLIENT_ID;
   const ebaySecret = process.env.EBAY_CLIENT_SECRET;
   const anthropic = process.env.ANTHROPIC_API_KEY;
-  const token = process.env.PRICE_TOKEN;
 
-  if (token && !safeEqual(String(req.headers['x-kho-token'] ?? ''), token)) {
-    return res.status(401).json({ error: 'Sai mã truy cập' });
-  }
-  const useClaude = !!(anthropic && token); // dự phòng tốn phí chỉ bật khi có mã bảo vệ
+  const who = await identify(req);
+  if ('status' in who) return res.status(who.status).json({ error: who.error, code: who.code });
+
+  const useClaude = !!anthropic && who.owner; // tốn tiền thật nên chỉ dành cho chủ dự án
   const providers = [compKey ? 'compsniper' : null, ebayId && ebaySecret ? 'ebay' : null, useClaude ? 'claude' : null].filter(Boolean);
   if (!providers.length) return res.status(503).json({ error: 'Máy chủ chưa cấu hình nguồn giá (COMPSNIPER_API_KEY hoặc EBAY_CLIENT_ID / EBAY_CLIENT_SECRET)' });
 
-  const body: PriceBody = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body ?? {};
-  if (body.ping) return res.status(200).json({ ok: true, providers, protected: !!token });
-  if (!body.brand && !body.model) return res.status(400).json({ error: 'Thiếu tên máy' });
+  const raw: PriceBody = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body ?? {};
+  if (raw.ping) return res.status(200).json({ ok: true, providers, protected: true, quota: await quotaOf(who, 'price') });
+  const body: PriceBody = { ...raw, brand: String(raw.brand ?? '').trim().slice(0, 60), model: String(raw.model ?? '').trim().slice(0, 80) };
+  if (!body.model) return res.status(400).json({ error: 'Thiếu tên mẫu máy' });
 
+  const key = `price:v1:${modelSlug(body.brand!, body.model!, body.type === 'DIG' ? 'dig' : 'film')}`;
   try {
-    let result: Result | null = null;
-    const errors: string[] = [];
-    compsniperExhausted = false;
-    const compsniperUsed = !!compKey;
-    if (compKey) {
-      try { result = await fromCompSniper(body, compKey); }
-      catch (e) { errors.push(e instanceof Error ? e.message : 'CompSniper lỗi'); }
-    }
-    if (!result && ebayId && ebaySecret) {
-      try { result = await fromEbay(body, ebayId, ebaySecret); }
-      catch (e) { errors.push(e instanceof Error ? e.message : 'eBay lỗi'); }
-    }
-    if (!result && useClaude) result = await fromClaude(body, anthropic!);
-    if (!result && errors.length) return res.status(502).json({ error: errors.join(' · '), compsniperUsed, compsniperExhausted });
+    let found = await readShared<Shared>(key);
+    const reused = !!found;
+    let quota = reused ? await quotaOf(who, 'price') : undefined;
+    let compsniperUsed = false, compsniperExhausted = false;
 
+    if (!found) {
+      const turn = await takeOne(who, 'price');
+      if (!turn.ok) return res.status(429).json(outOfQuota(turn.quota!));
+      quota = turn.quota;
+
+      let result: Result | null = null;
+      let answered = false; // có nguồn nào thật sự trả lời, kể cả "không đủ dữ liệu"
+      const errors: string[] = [];
+      if (compKey) {
+        compsniperUsed = true;
+        try {
+          const r = await fromCompSniper(body, compKey);
+          if (r === 'exhausted') { compsniperExhausted = true; errors.push('Nguồn giá đã hết lượt của tháng này'); }
+          else { result = r; answered = true; }
+        } catch (e) { errors.push(e instanceof Error ? e.message : 'CompSniper lỗi'); }
+      }
+      if (!result && ebayId && ebaySecret) {
+        try { result = await fromEbay(body, ebayId, ebaySecret); answered = true; }
+        catch (e) { errors.push(e instanceof Error ? e.message : 'eBay lỗi'); }
+      }
+      if (!result && useClaude) {
+        try { result = await fromClaude(body, anthropic!); answered = true; }
+        catch (e) { errors.push(e instanceof Error ? e.message : 'Claude lỗi'); }
+      }
+      if (!answered) {
+        quota = await giveBack(who, 'price');
+        return res.status(compsniperExhausted ? 503 : 502).json({ error: errors.join(' · '), compsniperUsed, compsniperExhausted, quota });
+      }
+      found = { result, at: Date.now() };
+      // Một nguồn hỏng mà nguồn còn lại không đủ dữ liệu thì chưa kết luận được, đừng giữ lại cho người khác
+      if (result || !errors.length) await writeShared(key, found, KEEP);
+    }
+
+    const { result, at } = found;
     const rate = await usdToVnd();
     const vnd = (v: number | null | undefined) => (v != null && rate ? Math.round((v * rate) / 10000) * 10000 : null);
+    const common = { rate, compsniperUsed, compsniperExhausted, quota, checkedAt: at };
     if (!result) {
       return res.status(200).json({
         provider: providers[0], usd: { low: null, median: null, high: null }, vnd: { low: null, median: null, high: null },
-        rate, basis: 'mixed', confidence: 'low', includes: 'unknown', sampleSize: 0,
+        basis: 'mixed', confidence: 'low', includes: 'unknown', sampleSize: 0,
         note: 'Không đủ dữ liệu trên eBay cho mẫu này (cần ít nhất 3 tin khớp đúng tên). Có thể nhập tay.', sources: [],
-        compsniperUsed, compsniperExhausted
+        ...common
       });
     }
+    const old = reused && Date.now() - at > DAY * 1000;
     return res.status(200).json({
       ...result,
-      compsniperUsed, compsniperExhausted,
-      rate,
-      vnd: { low: vnd(result.usd.low), median: vnd(result.usd.median), high: vnd(result.usd.high) }
+      note: old ? `${result.note} Giá tra ngày ${new Date(at).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}.` : result.note,
+      vnd: { low: vnd(result.usd.low), median: vnd(result.usd.median), high: vnd(result.usd.high) },
+      ...common
     });
   } catch (e) {
     return res.status(500).json({ error: e instanceof Error ? e.message : 'Lỗi không xác định' });

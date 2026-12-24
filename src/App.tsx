@@ -84,13 +84,14 @@ export default function App() {
     if (!settings.rates.USD || old) refreshRates(settings.rates).catch(() => {});
   }, [settings.displayCurrency, settings.rates.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Mở app → tự tra giá các máy có giá cũ (chạy ngầm)
+  const sync = useSync();
+  const uid = sync.session?.user.id;
+  // Mở app hoặc vừa đăng nhập → tự tra giá các máy có giá cũ (chạy ngầm)
   useEffect(() => {
     const t = window.setTimeout(() => { autoRefreshStale().catch(() => {}); }, 1500);
     return () => window.clearTimeout(t);
-  }, [settings.priceToken, settings.autoPrice]);
+  }, [settings.priceToken, settings.autoPrice, uid]);
 
-  const sync = useSync();
   const [skipLogin, setSkipLogin] = useState(() => { try { return sessionStorage.getItem('skip-login') === '1'; } catch { return false; } });
   const landing = /^\/(xac-nhan|dat-lai-mat-khau)/.test(loc.pathname);
   const localCount = useLiveQuery(() => db.cameras.filter((c) => !c.deletedAt).count(), []);

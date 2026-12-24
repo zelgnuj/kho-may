@@ -376,7 +376,7 @@ export interface Settings {
   autoPrice: boolean;
   /** Tra lại giá sau bao nhiêu ngày */
   autoPriceDays: number;
-  /** Tổng lượt tra giá mỗi tháng (gói CompSniper) */
+  /** Lượt tra giá mới mỗi tháng của tài khoản; máy chủ báo số khác thì app theo máy chủ (api/_guard.ts) */
   monthlyQuota: number;
   /** Số lượt dành cho tự động mỗi tháng; phần còn lại để bạn tự bấm */
   autoBudget: number;
@@ -404,7 +404,7 @@ export const DEFAULT_SETTINGS: Settings = {
   priceToken: '',
   autoPrice: true,
   autoPriceDays: 60,
-  monthlyQuota: 100,
+  monthlyQuota: 60,
   autoBudget: 60,
   priceUsage: { month: '', total: 0, auto: 0, day: '', dayAuto: 0, exhausted: false },
   contribToken: '',

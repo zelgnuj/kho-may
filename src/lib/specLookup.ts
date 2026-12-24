@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { fold } from './search';
+import { apiMessage, postApi } from './api';
 import { tx } from './i18n';
 
 /** Kết quả tra thông số từ /api/specs (Gemini + Google Search). Mọi số đều có thể null. */
@@ -35,16 +36,11 @@ export async function lookupSpecs(brand: string, model: string, force = false): 
   if (!navigator.onLine) throw new Error(tx("Đang không có mạng"));
   const s = await db.settings.get('priceToken');
   const token = typeof s?.value === 'string' ? s.value : '';
-  let res: Response;
-  try {
-    res = await fetch('/api/specs', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(token ? { 'x-kho-token': token } : {}) },
-      body: JSON.stringify({ brand, model })
-    });
-  } catch { throw new Error(tx("Không kết nối được máy chủ")); }
-  const d = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(d?.error ?? tx("Tra không được ({0})", res.status));
+  // force: người dùng bấm tra lại → bỏ qua cả kết quả máy chủ đang giữ chung
+  const res = await postApi('/api/specs', { brand, model, ...(force ? { fresh: true } : {}) }, token).catch(() => null);
+  if (!res) throw new Error(tx("Không kết nối được máy chủ"));
+  const d = res.data;
+  if (!res.ok) throw new Error(apiMessage(res.status, d));
   await db.settings.put({ key, value: { r: d, at: Date.now() } });
   return d as SpecLookup;
 }

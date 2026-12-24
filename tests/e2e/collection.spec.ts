@@ -238,9 +238,9 @@ test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn 
   let specCalls = 0;
   await page.route('**/api/specs', (r) => {
     specCalls++;
-    expect(r.request().postDataJSON()).toEqual({ brand: 'Fujifilm', model: 'Cardia Mini Tiara' });
+    expect(r.request().postDataJSON()).toEqual({ brand: 'Fujifilm', model: 'Cardia Mini Tiara Thử' });
     return r.fulfill({ json: {
-      found: true, brand: 'Fujifilm', model: 'Cardia Mini Tiara', aliases: ['Fujifilm Tiara'], year: 1994, month: null, kind: 'compact', film_format: '135',
+      found: true, brand: 'Fujifilm', model: 'Cardia Mini Tiara Thử', aliases: ['Fujifilm Tiara'], year: 1994, month: null, kind: 'compact', film_format: '135',
       lens_kind: 'built_in', mount: null, focal_min_mm: 28, focal_max_mm: 28, aperture_wide: 3.5, aperture_tele: 3.5, elements: 4, groups: 4,
       shutter_slowest: '1/4', shutter_fastest: '1/450', iso_min: 50, iso_max: 1600, focus_vi: 'Lấy nét tự động', exposure_vi: 'Tự động', battery_vi: '1 × CR2',
       width_mm: 112, height_mm: 60, depth_mm: 32, weight_g: 160, note_vi: 'Thân titan', confidence: 'high',
@@ -249,7 +249,7 @@ test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn 
   });
   await page.route('**/api/image?list=1*', (r) => {
     const u = new URL(r.request().url());
-    expect(u.searchParams.get('model')).toBe('Cardia Mini Tiara');
+    expect(u.searchParams.get('model')).toBe('Cardia Mini Tiara Thử');
     return r.fulfill({ json: { items: [
       { file: 'Fujifilm Tiara front.jpg', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: '', page: 'https://commons.wikimedia.org/wiki/File:Fujifilm_Tiara_front.jpg', artist: 'Ann', license: 'CC BY-SA 4.0', licenseUrl: '', w: 1600, h: 1200 },
       { file: 'Fujifilm Tiara top.jpg', thumb: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', url: '', page: '', artist: 'Bob', license: 'CC0', licenseUrl: '', w: 1600, h: 1200 },
@@ -261,7 +261,7 @@ test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn 
   await page.getByRole('button', { name: /Chọn hãng/ }).click();
   await page.getByLabel('Tìm hãng').fill('fujifilm');
   await page.locator('[aria-label="Danh sách hãng"] .pick-row').first().click();
-  await page.getByLabel('Tìm mẫu').fill('Cardia Mini Tiara');
+  await page.getByLabel('Tìm mẫu').fill('Cardia Mini Tiara Thử');
   await page.locator('.pick-free').click();
   await page.getByRole('button', { name: 'Lưu máy' }).click();
   await page.waitForURL(/\/may\//);

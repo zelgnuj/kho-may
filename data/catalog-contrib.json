@@ -606,6 +606,71 @@
       "source": {
         "name": "Cơ bản"
       }
+    },
+    {
+      "id": "olympus-mju-ii",
+      "action": "add",
+      "at": "2026-12-24",
+      "by": "ndllxxi",
+      "set": {
+        "brand": "Olympus",
+        "model": "mju II",
+        "release": {
+          "year": 1997
+        },
+        "camera_type": "compact",
+        "media": "film",
+        "film": {
+          "format": "135",
+          "iso_min": 50,
+          "iso_max": 3200
+        },
+        "lens": {
+          "kind": "built_in",
+          "configurations": [
+            {
+              "role": "taking_lens",
+              "focal_length_min_mm": 35,
+              "focal_length_max_mm": 35,
+              "max_aperture_wide_f": 2.8,
+              "max_aperture_tele_f": 2.8,
+              "elements": 4,
+              "groups": 4
+            }
+          ]
+        },
+        "shutter": {
+          "slowest_s": 4,
+          "fastest_s": 0.001
+        },
+        "body": {
+          "measurements": [
+            {
+              "width_mm": 108,
+              "height_mm": 59,
+              "depth_mm": 35
+            }
+          ],
+          "weights": [
+            {
+              "g": 135
+            }
+          ]
+        },
+        "text_vi": {
+          "focus": "Lấy nét tự động hồng ngoại hoạt động, khoảng lấy nét từ 0,35m đến vô cực.",
+          "exposure": "Tự động hoàn toàn (program AE), đo sáng tự động.",
+          "battery": "1 × CR123A",
+          "note": "Máy ảnh phim ngắm chụp huyền thoại với ống kính 35mm f/2.8 sắc nét, thiết kế chống thời tiết (weatherproof) nhỏ gọn."
+        },
+        "aliases": [
+          "Olympus µ[mju:]-II",
+          "Olympus Stylus Epic"
+        ]
+      },
+      "source": {
+        "name": "Kiến thức chung"
+      }
     }
   ]
 }

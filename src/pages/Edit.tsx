@@ -8,6 +8,7 @@ import { ModelPicker } from '../components/ModelPicker';
 import { takeHeldPhotos } from '../lib/quickPhotos';
 import { LensSpecFields } from '../components/LensSpecFields';
 import { compressImage, useObjectURL } from '../lib/images';
+import { changedFields } from '../lib/merge';
 import { toast } from '../lib/toast';
 import { DateInput, MoneyInput, Segmented } from '../components/ui';
 import { IconCamera, IconClose, IconImage, IconStar } from '../components/Icons';
@@ -52,11 +53,14 @@ export default function Edit() {
   const [price, setPrice] = useState('');
   const [tags, setTags] = useState('');
   const [pending, setPending] = useState<Blob[]>([]);
+  /** Bản lúc mở form: khi lưu chỉ ghi những ô đã đổi so với bản này */
+  const opened = useRef<Camera | null>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const libRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (existing) {
+      opened.current = existing;
       setC(existing);
       setTypeTouched(true);
       setLensTouched(!!existing.lens && !existing.lens.auto && (existing.lens.focal != null || existing.lens.kind === 'interchangeable'));
@@ -114,10 +118,8 @@ export default function Edit() {
 
   const save = async (again: boolean) => {
     if (!canSave) return;
-    // Chỉ ghi các trường có trên form; phần còn lại (ảnh bìa, giá thị trường, film…) lấy bản mới nhất trong máy
     const fresh = isNew ? null : await db.cameras.get(c.id);
-    const cam: Camera = {
-      ...(fresh ?? c),
+    const form: Partial<Camera> = {
       ...pickForm(c),
       brand: c.brand.trim(),
       model: c.model.trim(),
@@ -126,6 +128,8 @@ export default function Edit() {
       purchasePrice: priceValue,
       tags: tags.split(',').map((t) => t.trim()).filter(Boolean)
     };
+    // Chỉ ghi các ô đã sửa trên form; phần còn lại lấy bản mới nhất trong máy (thiết bị khác có thể vừa đồng bộ về)
+    const cam: Camera = fresh && opened.current ? { ...fresh, ...changedFields('camera', opened.current, form) } : { ...(fresh ?? c), ...form };
     await saveCamera(cam);
     if (pending.length) await addPhotos(cam.id, pending);
     else await ensureCover(cam.id);

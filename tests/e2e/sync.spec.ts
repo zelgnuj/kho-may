@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { fixture, idb, importSample, mockApis } from './helpers';
 import { FakeSupabase } from './fakeSupabase';
 
@@ -204,6 +204,122 @@ test('ảnh tải hụt khi đồng bộ: lần đồng bộ sau tự tải lạ
   expect([...server.rows.values()].filter((r) => r.deleted).map((r) => r.kind)).toEqual(['photo']);
 
   await A.ctx.close(); await B.ctx.close(); await C.ctx.close();
+});
+
+/** Hai thiết bị đã đăng nhập cùng tài khoản, cùng 4 máy mẫu. lateMs: đồng hồ máy B chạy chậm bao nhiêu */
+async function twoDevices(browser: Browser, lateMs = 0) {
+  const server = new FakeSupabase();
+  server.confirmEmail = true;
+  const mk = async (late: number) => {
+    const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+    if (late) await ctx.addInitScript((ms) => { const now = Date.now.bind(Date); Date.now = () => now() - ms; }, late);
+    await server.attach(ctx);
+    const page = await ctx.newPage();
+    await mockApis(page);
+    return page;
+  };
+  const A = await mk(0);
+  await importSample(A);
+  await login(A, { create: true, server });
+  const B = await mk(lateMs);
+  await login(B);
+  const xa = (await idb<{ id: string; model: string }>(A, 'cameras')).find((c) => c.model === 'XA')!.id;
+  type Cam = { id: string; notes: string; serial: string; tags: string[]; updatedAt: number };
+  return {
+    server, A, B, xa,
+    cam: async (page: Page) => (await idb<Cam>(page, 'cameras')).find((c) => c.id === xa)!,
+    onServer: () => server.rows.get(`camera:${xa}`)!.data as Cam,
+    edit: async (page: Page, fields: Record<string, string>) => {
+      await page.goto(`/may/${xa}/sua`);
+      for (const [label, value] of Object.entries(fields)) await page.getByLabel(label).fill(value);
+      await page.getByRole('button', { name: 'Lưu máy' }).click();
+      await page.waitForURL(`**/may/${xa}`);
+    },
+    close: async () => { await A.context().close(); await B.context().close(); }
+  };
+}
+
+test('hai thiết bị cùng sửa một máy khi chưa đồng bộ: giữ thay đổi của cả hai', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const d = await twoDevices(browser);
+  // máy B vừa cập nhật từ bản app cũ: syncMeta chưa có bản gốc → lần đồng bộ đầu tự ghi bổ sung
+  await d.B.evaluate(() => new Promise<void>((res) => {
+    const r = indexedDB.open('kho-may');
+    r.onsuccess = () => {
+      const t = r.result.transaction('syncMeta', 'readwrite');
+      t.objectStore('syncMeta').openCursor().onsuccess = (e) => {
+        const c = (e.target as IDBRequest<IDBCursorWithValue | null>).result;
+        if (!c) return;
+        const { base: _drop, ...old } = c.value; void _drop;
+        c.update(old); c.continue();
+      };
+      t.oncomplete = () => { r.result.close(); res(); };
+    };
+  }));
+  await syncNow(d.B);
+  d.server.down = true;
+  await d.edit(d.B, { 'Số serial': 'B-123', 'Thẻ (cách nhau bằng dấu phẩy)': 'tủ kính, máy B' });
+  await d.edit(d.A, { 'Ghi chú': 'sửa từ máy A' });
+  d.server.down = false;
+  await syncNow(d.A);
+  await syncNow(d.B);
+  await syncNow(d.A);
+  for (const c of [d.onServer(), await d.cam(d.A), await d.cam(d.B)]) {
+    expect(c).toMatchObject({ notes: 'sửa từ máy A', serial: 'B-123', tags: ['tủ kính', 'máy B'] });
+  }
+  // hai bên đã giống nhau: đồng bộ thêm không đẩy qua đẩy lại
+  const v = d.server.rows.get(`camera:${d.xa}`)!.server_ts;
+  await syncNow(d.B); await syncNow(d.A);
+  expect(d.server.rows.get(`camera:${d.xa}`)!.server_ts).toBe(v);
+  await d.close();
+});
+
+test('thiết bị khác ghi chen vào đúng lúc đang đẩy lên: gộp rồi đẩy lại, không mất bên nào', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const d = await twoDevices(browser);
+  d.server.down = true;
+  await d.edit(d.B, { 'Số serial': 'B-789' });
+  d.server.down = false;
+  d.server.beforePush = () => {
+    const row = d.server.rows.get(`camera:${d.xa}`)!;
+    const updated_at = Date.now() + 60_000;
+    d.server.clock += 60_000;
+    d.server.rows.set(`camera:${d.xa}`, { ...row, updated_at, data: { ...(row.data as object), notes: 'ghi chen vào', updatedAt: updated_at }, server_ts: new Date(d.server.clock).toISOString() });
+  };
+  await syncNow(d.B);
+  await expect.poll(() => d.onServer().serial, { timeout: 10000 }).toBe('B-789');
+  expect(d.onServer().notes).toBe('ghi chen vào');
+  expect(await d.cam(d.B)).toMatchObject({ notes: 'ghi chen vào', serial: 'B-789' });
+  await d.close();
+});
+
+test('đang mở form sửa thì máy khác đồng bộ về: lưu form không xoá mất thay đổi đó', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const d = await twoDevices(browser);
+  await d.B.goto(`/may/${d.xa}/sua`);
+  await d.B.getByLabel('Số serial').fill('B-456');
+  await d.edit(d.A, { 'Ghi chú': 'A sửa lúc B đang mở form' });
+  await syncNow(d.A);
+  await d.B.evaluate(() => { window.dispatchEvent(new Event('online')); });
+  await expect.poll(async () => (await d.cam(d.B)).notes, { timeout: 10000 }).toBe('A sửa lúc B đang mở form');
+  await d.B.getByRole('button', { name: 'Lưu máy' }).click();
+  await d.B.waitForURL(`**/may/${d.xa}`);
+  expect(await d.cam(d.B)).toMatchObject({ notes: 'A sửa lúc B đang mở form', serial: 'B-456' });
+  await d.close();
+});
+
+test('điện thoại chạy chậm giờ: bản sửa vẫn lên được máy chủ', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const d = await twoDevices(browser, 3 * 3600_000);
+  await d.edit(d.A, { 'Ghi chú': 'A sửa trước' });
+  await syncNow(d.A);
+  await syncNow(d.B);
+  await d.edit(d.B, { 'Ghi chú': 'B sửa sau, đồng hồ chậm 3 tiếng' });
+  await syncNow(d.B);
+  await syncNow(d.A);
+  expect(d.onServer().notes).toBe('B sửa sau, đồng hồ chậm 3 tiếng');
+  expect((await d.cam(d.A)).notes).toBe('B sửa sau, đồng hồ chậm 3 tiếng');
+  await d.close();
 });
 
 test('link trong email: xác nhận tài khoản & đặt lại mật khẩu', async ({ browser }) => {

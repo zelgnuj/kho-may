@@ -88,8 +88,12 @@ export interface PricePoint { id: string; cameraId: string; date: number; value:
 export interface ServiceEntry { id: string; cameraId: string; date: string; text: string; cost?: string; createdAt: number }
 export interface Setting { key: string; value: unknown }
 
-/** Phiên bản đã đồng bộ của từng bản ghi (để biết cái gì cần đẩy lên / đã bị xoá) */
-export interface SyncMeta { kind: string; id: string; ver: string }
+/**
+ * Phiên bản đã đồng bộ của từng bản ghi (để biết cái gì cần đẩy lên / đã bị xoá).
+ * base: nội dung lúc đó (máy, wishlist, cuộn film), làm gốc để gộp khi hai thiết bị cùng sửa.
+ * at: thời điểm sửa trên máy chủ (chỉ dùng cho cài đặt, vì ver của cài đặt là mã băm).
+ */
+export interface SyncMeta { kind: string; id: string; ver: string; base?: object; at?: number }
 
 /** 1 = rất muốn, 2 = muốn, 3 = để ngắm */
 export type WishPriority = 1 | 2 | 3;

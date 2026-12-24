@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { ensureCover, db, type SyncMeta, type Camera, type Photo, type PricePoint, type Roll, type ServiceEntry, type WishItem } from '../db';
 import { supabase } from './supabase';
 import { forgetThumb } from './thumbCache';
+import { isMergeKind, mergeRecord, sameRecord, type MergeKind } from './merge';
 import { tx } from './i18n';
 
 /* ======================================================================
@@ -13,7 +14,9 @@ import { tx } from './i18n';
  * - Mỗi bản ghi có "phiên bản" (thời điểm sửa). syncMeta nhớ phiên bản đã đồng bộ.
  * - Mỗi lần đồng bộ: KÉO thay đổi mới từ máy chủ trước, rồi ĐẨY những gì khác syncMeta.
  * - Bản ghi có trong syncMeta mà không còn trên máy → đã bị xoá → gửi "bia mộ".
- * - Xung đột: bản nào sửa sau thì thắng (máy chủ cũng kiểm tra điều này).
+ * - Hai thiết bị cùng sửa một máy / wishlist / cuộn film: gộp từng ô (merge.ts), cùng một ô thì bản sửa sau thắng.
+ *   Một bên xoá, một bên sửa: bản sau thắng.
+ * - Bản đẩy lên luôn mang thời điểm lớn hơn bản đã thấy trên máy chủ, kể cả khi đồng hồ điện thoại chạy chậm.
  * - Ảnh: tệp lưu ở Storage (photos/{user}/{id}), bản ghi chỉ chứa thông tin.
  *   Tệp tải hụt được ghi vào syncMissedPhotos và thử lại ở các lần đồng bộ sau.
  * ====================================================================== */
@@ -199,10 +202,10 @@ async function applyRemote(uid: string, r: RemoteRow): Promise<boolean | 'missed
   if (r.kind === 'setting') {
     const value = (r.data as { value: unknown }).value;
     // máy này đã sửa cài đặt sau lần đồng bộ trước → giữ bản trên máy (sẽ được đẩy lên)
-    if (local && meta && local.ver !== meta.ver) return false;
+    if (local && meta && local.ver !== meta.ver) { await db.syncMeta.put({ ...meta, at: r.updated_at }); return false; }
     const changed = local?.ver !== hash(value);
     if (changed) await db.settings.put({ key: r.id, value });
-    await db.syncMeta.put({ kind: r.kind, id: r.id, ver: hash(value) });
+    await db.syncMeta.put({ kind: r.kind, id: r.id, ver: hash(value), at: r.updated_at });
     return changed;
   }
 
@@ -221,6 +224,7 @@ async function applyRemote(uid: string, r: RemoteRow): Promise<boolean | 'missed
     await db.syncMeta.delete(metaKey);
     return !!local;
   }
+  if (isMergeKind(r.kind)) return applyRecord(r.kind, r);
   if (local && local.updated_at >= r.updated_at) {
     if (!meta && local.updated_at === r.updated_at) await db.syncMeta.put({ kind: r.kind, id: r.id, ver: local.ver });
     return false;
@@ -229,6 +233,35 @@ async function applyRemote(uid: string, r: RemoteRow): Promise<boolean | 'missed
   await tableFor(r.kind).put(r.data as never);
   await db.syncMeta.put({ kind: r.kind, id: r.id, ver: String(r.updated_at) });
   return true;
+}
+
+/** Máy / wishlist / cuộn film từ máy chủ. Đọc và ghi trong một giao dịch để không đè lên chỗ người dùng vừa sửa. */
+async function applyRecord(kind: MergeKind, r: RemoteRow): Promise<boolean> {
+  const table = tableFor(kind);
+  const remote = r.data as Camera;
+  return db.transaction('rw', table, db.syncMeta, async () => {
+    const local = await localOne(kind, r.id);
+    const meta = await db.syncMeta.get([kind, r.id]);
+    const synced: SyncMeta = { kind, id: r.id, ver: String(r.updated_at), base: remote };
+    const edited = !!local && !!meta && local.ver !== meta.ver;
+    // máy chủ không có gì mới; bản sửa trên máy sẽ được đẩy lên
+    if (edited && r.updated_at <= Number(meta.ver)) return false;
+    if (edited && meta.base && !local.deleted) {
+      const merged = mergeRecord(kind, meta.base, local.data as Camera, remote);
+      // gộp xong giống hệt máy chủ thì thôi, khác thì đánh dấu mới hơn cả hai để đẩy lên
+      const updatedAt = sameRecord(merged, remote) ? r.updated_at : Math.max(local.updated_at, r.updated_at) + 1;
+      await table.put({ ...merged, updatedAt });
+      await db.syncMeta.put(synced);
+      return true;
+    }
+    if (local && local.updated_at >= r.updated_at) {
+      if (!meta && local.updated_at === r.updated_at) await db.syncMeta.put(synced);
+      return false;
+    }
+    await table.put(remote);
+    await db.syncMeta.put(synced);
+    return true;
+  });
 }
 
 function tableFor(kind: Kind) {
@@ -245,43 +278,80 @@ function tableFor(kind: Kind) {
 
 /* ---------- Đẩy ---------- */
 
+/** Đồng hồ máy chạy chậm: bản sửa mang giờ cũ hơn bản trên máy chủ nên sẽ bị từ chối → nâng lên cho mới hơn */
+async function bumpVersion(kind: MergeKind, r: Local, updatedAt: number) {
+  await tableFor(kind).where('id').equals(r.id).and((x) => x.updatedAt === r.updated_at).modify({ updatedAt });
+  r.data = { ...(r.data as object), updatedAt };
+  r.updated_at = updatedAt;
+  r.ver = String(updatedAt);
+}
+
+/**
+ * Máy chủ từ chối vài dòng: thiết bị khác vừa ghi bản mới hơn sau lúc máy này kéo về → lấy bản đó gộp vào.
+ * Dòng đã bị xoá trên máy chủ (vd. khôi phục sao lưu một máy đã xoá) thì để yên trên máy này.
+ */
+async function takeNewer(kind: MergeKind, sent: Map<string, number>): Promise<Set<string>> {
+  const refused = new Set<string>();
+  const ids = [...sent.keys()];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from('records').select('kind,id,data,updated_at,deleted,server_ts').eq('kind', kind).in('id', ids.slice(i, i + 100));
+    if (error) throw new Error(error.message);
+    for (const r of (data ?? []) as RemoteRow[]) {
+      if (r.deleted || r.updated_at <= (sent.get(r.id) ?? Infinity)) continue;
+      refused.add(r.id);
+      await applyRecord(kind, r);
+    }
+  }
+  return refused;
+}
+
 async function push(uid: string) {
   let pushed = 0;
   for (const kind of KINDS) {
     const rows = await localRows(kind);
     const metas = new Map((await db.syncMeta.where('kind').equals(kind).toArray()).map((m) => [m.id, m]));
-    const out: { kind: Kind; id: string; data: unknown; updated_at: number; deleted: boolean }[] = [];
-    const newMeta: SyncMeta[] = [];
+    const out: { row: { kind: Kind; id: string; data: unknown; updated_at: number; deleted: boolean }; meta: SyncMeta | null }[] = [];
+    const missingBase: SyncMeta[] = [];
     const now = Date.now();
     for (const r of rows) {
       const m = metas.get(r.id);
       metas.delete(r.id);
-      if (m?.ver === r.ver) continue;
-      const updated = kind === 'setting' ? now : r.updated_at;
+      if (m?.ver === r.ver) {
+        // đồng bộ từ bản app cũ (chưa lưu bản gốc): ghi lại để lần sau gộp được
+        if (isMergeKind(kind) && !m.base && !r.deleted) missingBase.push({ ...m, base: r.data as object });
+        continue;
+      }
+      if (isMergeKind(kind) && m && r.updated_at <= Number(m.ver)) await bumpVersion(kind, r, Number(m.ver) + 1);
+      const updated = kind === 'setting' ? Math.max(now, (m?.at ?? 0) + 1) : r.updated_at;
       if (kind === 'photo') {
         const p = await db.photos.get(r.id);
         if (!p?.blob) continue;
         const { error } = await supabase.storage.from('photos').upload(`${uid}/${r.id}`, p.blob, { upsert: true, contentType: p.blob.type || 'image/jpeg' });
         if (error && !/exists/i.test(error.message)) throw new Error(tx("Tải ảnh lên: {0}", error.message));
       }
-      out.push({ kind, id: r.id, data: r.data, updated_at: updated, deleted: r.deleted });
-      newMeta.push({ kind, id: r.id, ver: r.ver });
+      out.push({
+        row: { kind, id: r.id, data: r.data, updated_at: updated, deleted: r.deleted },
+        meta: { kind, id: r.id, ver: r.ver, ...(isMergeKind(kind) ? { base: r.data as object } : {}), ...(kind === 'setting' ? { at: updated } : {}) }
+      });
     }
     // còn trong syncMeta nhưng không còn trên máy → đã xoá
     for (const m of metas.values()) {
-      out.push({ kind, id: m.id, data: {}, updated_at: Date.now(), deleted: true });
+      out.push({ row: { kind, id: m.id, data: {}, updated_at: Math.max(now, kind === 'setting' ? 0 : (Number(m.ver) || 0) + 1), deleted: true }, meta: null });
       if (kind === 'photo') await supabase.storage.from('photos').remove([`${uid}/${m.id}`]);
     }
     for (let i = 0; i < out.length; i += 200) {
       const chunk = out.slice(i, i + 200);
-      const { error } = await supabase.rpc('sync_push', { rows: chunk });
+      const { data: accepted, error } = await supabase.rpc('sync_push', { rows: chunk.map((x) => x.row) });
       if (error) throw new Error(error.message);
+      const refused = isMergeKind(kind) && typeof accepted === 'number' && accepted < chunk.length
+        ? await takeNewer(kind, new Map(chunk.map((x) => [x.row.id, x.row.updated_at]))) : new Set<string>();
+      if (refused.size) pending = true; // vừa gộp xong, đồng bộ thêm lượt nữa để đẩy bản gộp
+      await db.syncMeta.bulkPut(chunk.flatMap((x) => (x.meta && !refused.has(x.row.id) ? [x.meta] : [])));
+      await db.syncMeta.bulkDelete(chunk.flatMap((x) => (x.meta ? [] : [[kind, x.row.id] as [string, string]])));
       emit({ detail: tx("Đang tải lên… {0}", pushed + i + chunk.length) });
     }
     pushed += out.length;
-    if (newMeta.length) await db.syncMeta.bulkPut(newMeta);
-    const gone = [...metas.keys()].map((id) => [kind, id] as [string, string]);
-    if (gone.length) await db.syncMeta.bulkDelete(gone);
+    if (missingBase.length) await db.syncMeta.bulkPut(missingBase);
   }
   return pushed;
 }

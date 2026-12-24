@@ -1,5 +1,12 @@
 import type { BrowserContext, Route } from '@playwright/test';
 
+/** Như cột jsonb của Postgres: khoá của object bị xếp lại (ngắn trước, rồi theo chữ cái) */
+const jsonb = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(jsonb);
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)).map(([k, x]) => [k, jsonb(x)]));
+};
+
 /** Supabase giả trong bộ nhớ, dùng chung cho nhiều "thiết bị" (context) trong một test */
 export class FakeSupabase {
   store = new Map<string, Map<string, { kind: string; id: string; data: unknown; updated_at: number; deleted: boolean; server_ts: string }>>();
@@ -18,6 +25,10 @@ export class FakeSupabase {
   confirmed = new Set<string>();
   /** true: tải ảnh về bị lỗi (mạng chập chờn, máy chủ quá tải) */
   failDownloads = false;
+  /** true: máy chủ dữ liệu không phản hồi (giả lập hai máy cùng sửa lúc chưa đồng bộ được) */
+  down = false;
+  /** chạy một lần ngay trước khi ghi lượt đẩy tới (giả lập thiết bị khác ghi chen vào giữa) */
+  beforePush: (() => void) | null = null;
   /** số lần app hỏi tải ảnh */
   downloads = 0;
 
@@ -66,14 +77,16 @@ export class FakeSupabase {
     if (p.startsWith('/auth/v1/user')) return json(this.session().user);
     if (p.startsWith('/auth/v1/token')) return json(this.session());
 
+    if (this.down && p.startsWith('/rest/')) return json({ message: 'down' }, 500);
     if (p === '/rest/v1/rpc/sync_push') {
+      const hook = this.beforePush; this.beforePush = null; hook?.();
       const { rows } = req.postDataJSON() as { rows: { kind: string; id: string; data: unknown; updated_at: number; deleted?: boolean }[] };
       let n = 0;
       for (const r of rows) {
         const k = `${r.kind}:${r.id}`;
         const cur = mine.get(k);
         if (cur && cur.updated_at > r.updated_at) continue;
-        mine.set(k, { kind: r.kind, id: r.id, data: r.data, updated_at: r.updated_at, deleted: !!r.deleted, server_ts: this.ts() });
+        mine.set(k, { kind: r.kind, id: r.id, data: jsonb(r.data), updated_at: r.updated_at, deleted: !!r.deleted, server_ts: this.ts() });
         n++;
       }
       return json(n);
@@ -84,8 +97,9 @@ export class FakeSupabase {
       const limit = Number(url.searchParams.get('limit') ?? 1000);
       const kind = url.searchParams.get('kind')?.replace(/^eq\./, '');
       const deleted = url.searchParams.get('deleted')?.replace(/^eq\./, '');
+      const ids = url.searchParams.get('id')?.match(/^in\.\((.*)\)$/)?.[1].split(',');
       const all = [...mine.values()]
-        .filter((r) => r.server_ts > gt && (!kind || r.kind === kind) && (!deleted || String(r.deleted) === deleted))
+        .filter((r) => r.server_ts > gt && (!ids || ids.includes(r.id)) && (!kind || r.kind === kind) && (!deleted || String(r.deleted) === deleted))
         .sort((a, b) => a.server_ts.localeCompare(b.server_ts));
       return json(all.slice(offset, offset + limit));
     }

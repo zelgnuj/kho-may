@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addPastRoll, db, deleteRoll, finishRoll, loadRoll, patchRoll, saveRoll, useCameras, type Camera, type Roll } from '../db';
@@ -8,6 +8,7 @@ import {
   FILM_STOCKS, KIND_DEV, KIND_LABEL, searchStocks, squashFilm, cameraFilmFormats, defaultShots, findStock, isoFromName, stockLabel, stops,
   type FilmKind, type FilmStock
 } from '../lib/filmStocks';
+import { changedFields } from '../lib/merge';
 import { toast } from '../lib/toast';
 import { DateInput, MoneyInput, Segmented, Sheet } from './ui';
 import { tx } from '../lib/i18n';
@@ -250,9 +251,12 @@ export function RollSheet({ open, onClose, roll, cameraId }: { open: boolean; on
   const [cost, setCost] = useState('');
   const [url, setUrl] = useState('');
   const isLoaded = roll?.status === 'loaded';
+  /** Bản lúc mở form: khi lưu chỉ ghi những ô đã đổi so với bản này */
+  const opened = useRef<Roll | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    opened.current = roll ?? null;
     if (roll) {
       setCamId(roll.cameraId); setPick({ label: roll.stock, stock: findStock(roll.stock) });
       setIso(roll.iso ? String(roll.iso) : ''); setEi(roll.ei ?? null); setShots(roll.shots ?? null); setExpired(!!roll.expired); setNote(roll.note ?? '');
@@ -288,7 +292,7 @@ export function RollSheet({ open, onClose, roll, cameraId }: { open: boolean; on
       status: state, shotAt: shotAt || undefined,
       ...(state === 'developed' ? { devAt: devAt || todayISO(), lab: lab.trim(), devCost: parseMoney(cost), scansUrl: url.trim() } : {})
     };
-    if (roll) { await saveRoll(roll.id, { ...base, ...after }); toast(tx("Đã lưu")); }
+    if (roll) { await saveRoll(roll.id, changedFields('roll', opened.current ?? roll, { ...base, ...after })); toast(tx("Đã lưu")); }
     else { await addPastRoll({ ...base, status: state, ...after } as Omit<Roll, 'id' | 'createdAt' | 'updatedAt'>); toast(tx("Đã ghi cuộn {0}", pick.label)); }
     onClose();
   };

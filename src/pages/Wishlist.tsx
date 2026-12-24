@@ -1,11 +1,12 @@
 import { specRows } from '../lib/specs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { blankCamera, blankWish, db, patchWish, saveWish, useCameras, useSettings, useWishlist, type Camera, type WishItem, type WishPriority } from '../db';
 import { TYPE_LABEL, displayCurrency, fmtTs, formatDisplayInput, lensLabel, parseDisplayMoney, valueLabel } from '../lib/format';
 import { findModel, guessLens, guessType, useCatalogVersion } from '../lib/catalog';
 import { modelKey, refreshWishPrice, remainingQuota } from '../lib/autoPrice';
+import { changedFields } from '../lib/merge';
 import { useSampleImage } from '../lib/sampleImage';
 import { toast } from '../lib/toast';
 import { CameraArt } from '../components/CameraArt';
@@ -287,8 +288,10 @@ export function WishEdit() {
   useCatalogVersion();
   const [w, setW] = useState<WishItem>(() => blankWish());
   const [price, setPrice] = useState('');
+  /** Bản lúc mở form: khi lưu chỉ ghi những ô đã đổi so với bản này */
+  const opened = useRef<WishItem | null>(null);
   useEffect(() => {
-    if (existing) { setW(existing); setPrice(formatDisplayInput(existing.targetPrice)); }
+    if (existing) { opened.current = existing; setW(existing); setPrice(formatDisplayInput(existing.targetPrice)); }
   }, [existing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof WishItem>(k: K, v: WishItem[K]) => setW((p) => ({ ...p, [k]: v }));
@@ -299,7 +302,12 @@ export function WishEdit() {
   const save = async () => {
     if (!canSave) return;
     const type = w.type || guessType(w.brand, w.model).type;
-    await saveWish({ ...w, brand: w.brand.trim(), model: w.model.trim(), type, targetPrice: parseDisplayMoney(price) });
+    const before = opened.current;
+    // không đụng tới ô giá thì giữ nguyên số cũ (đổi qua lại USD bị lệch do làm tròn)
+    const targetPrice = before && price === formatDisplayInput(before.targetPrice) ? before.targetPrice : parseDisplayMoney(price);
+    const next = { ...w, brand: w.brand.trim(), model: w.model.trim(), type, targetPrice };
+    if (before) await patchWish(w.id, changedFields('wish', before, next));
+    else await saveWish(next);
     toast(id ? tx("Đã lưu") : tx("Đã thêm {0} {1} vào wishlist", w.brand, w.model));
     nav(id ? `/wishlist/${w.id}` : '/wishlist', { replace: true });
   };

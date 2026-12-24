@@ -15,6 +15,7 @@ import { tx } from './i18n';
  * - Bản ghi có trong syncMeta mà không còn trên máy → đã bị xoá → gửi "bia mộ".
  * - Xung đột: bản nào sửa sau thì thắng (máy chủ cũng kiểm tra điều này).
  * - Ảnh: tệp lưu ở Storage (photos/{user}/{id}), bản ghi chỉ chứa thông tin.
+ *   Tệp tải hụt được ghi vào syncMissedPhotos và thử lại ở các lần đồng bộ sau.
  * ====================================================================== */
 
 type Kind = 'camera' | 'price' | 'service' | 'photo' | 'wish' | 'roll' | 'setting';
@@ -81,6 +82,71 @@ async function localOne(kind: Kind, id: string): Promise<Local | undefined> {
 
 const KINDS: Kind[] = ['setting', 'camera', 'wish', 'roll', 'price', 'service', 'photo'];
 
+/* ---------- Ảnh tải hụt ---------- */
+
+/** Mốc đồng bộ vẫn nhích qua ảnh tải lỗi (để không kẹt cả hàng), nên phải nhớ riêng những ảnh còn thiếu. */
+type PhotoRow = Pick<RemoteRow, 'id' | 'data' | 'updated_at'>;
+interface MissedPhoto extends PhotoRow { tries: number; next: number }
+/** checked: đã dò đủ một lượt xem máy còn thiếu ảnh nào (bản app cũ bỏ qua ảnh lỗi mà không ghi lại) */
+interface MissedPhotos { checked: boolean; items: MissedPhoto[] }
+export const MISSED_PHOTOS = 'syncMissedPhotos';
+
+const readMissed = async () => ((await db.settings.get(MISSED_PHOTOS))?.value as MissedPhotos | undefined) ?? { checked: false, items: [] };
+const saveMissed = (value: MissedPhotos) => db.settings.put({ key: MISSED_PHOTOS, value });
+
+/** Đồng bộ tự động: thử lại sau 1, 2, 4… phút, tối đa 1 ngày (tệp có thể không còn trên máy chủ) */
+const retryDelay = (tries: number) => Math.min(86400000, 60000 * 2 ** (tries - 1));
+/** Bấm "Đồng bộ ngay" hoặc vừa có mạng lại: thử hết, không chờ */
+let retryAllPhotos = false;
+
+async function downloadPhoto(uid: string, r: PhotoRow): Promise<boolean> {
+  const d = r.data as { id: string; cameraId: string; createdAt: number; type?: string };
+  let blob: Blob | null = null;
+  try { blob = (await supabase.storage.from('photos').download(`${uid}/${d.id}`)).data; } catch { /* đứt mạng giữa chừng */ }
+  if (!blob) return false;
+  await db.photos.put({ id: d.id, cameraId: d.cameraId, createdAt: d.createdAt, blob: blob.type ? blob : new Blob([blob], { type: d.type || 'image/jpeg' }) } as Photo);
+  await db.syncMeta.put({ kind: 'photo', id: r.id, ver: String(r.updated_at) });
+  return true;
+}
+
+/** Đã có trên máy, hoặc vừa xoá trên máy mà chưa kịp báo máy chủ (còn syncMeta) → không tải lại */
+const photoKnown = async (id: string) => !!(await db.photos.where('id').equals(id).count()) || !!(await db.syncMeta.get(['photo', id]));
+
+/** Dò một lượt mọi ảnh trên tài khoản, trả về những ảnh máy này chưa có */
+async function findMissingPhotos(skip: Set<string>): Promise<MissedPhoto[]> {
+  const out: MissedPhoto[] = [];
+  const PAGE = 500;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from('records').select('id,data,updated_at')
+      .eq('kind', 'photo').eq('deleted', false).order('id', { ascending: true }).range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as PhotoRow[];
+    for (const r of rows) if (!skip.has(r.id) && !(await photoKnown(r.id))) out.push({ ...r, tries: 0, next: 0 });
+    if (rows.length < PAGE) return out;
+  }
+}
+
+async function retryMissedPhotos(uid: string) {
+  const missed = await readMissed();
+  let items = missed.items;
+  if (!missed.checked) {
+    // máy mới (chưa có mốc) sẽ kéo lại từ đầu nên không cần dò
+    if (await db.settings.get('syncCursor')) items = [...items, ...await findMissingPhotos(new Set(items.map((x) => x.id)))];
+    await saveMissed({ checked: true, items });
+  }
+  const all = retryAllPhotos;
+  retryAllPhotos = false;
+  if (!items.length) return;
+  const left: MissedPhoto[] = [];
+  for (const it of items) {
+    if (!all && it.next > Date.now()) { left.push(it); continue; }
+    if (await photoKnown(it.id) || await downloadPhoto(uid, it)) continue;
+    const tries = it.tries + 1;
+    left.push({ ...it, tries, next: Date.now() + retryDelay(tries) });
+  }
+  await saveMissed({ checked: true, items: left });
+}
+
 /* ---------- Kéo ---------- */
 
 async function pull(uid: string) {
@@ -91,25 +157,41 @@ async function pull(uid: string) {
   let from = 0;
   const PAGE = 500;
   let applied = 0;
+  const missed = new Map<string, MissedPhoto>();
+  const seenPhotos = new Set<string>();
   for (;;) {
     const { data, error } = await supabase.from('records').select('kind,id,data,updated_at,deleted,server_ts')
       .gt('server_ts', since).order('server_ts', { ascending: true }).range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
     const rows = (data ?? []) as RemoteRow[];
     for (const r of rows) {
-      if (await applyRemote(uid, r)) applied++;
+      const res = await applyRemote(uid, r);
+      if (r.kind === 'photo') {
+        seenPhotos.add(r.id);
+        if (res === 'missed') missed.set(r.id, { id: r.id, data: r.data, updated_at: r.updated_at, tries: 1, next: Date.now() + retryDelay(1) });
+      }
+      if (res === true) applied++;
       if (r.server_ts > cursor) cursor = r.server_ts;
     }
     if (rows.length < PAGE) break;
     from += PAGE;
     emit({ detail: tx("Đang tải về… {0}", from) });
   }
+  // ghi ảnh hụt TRƯỚC khi nhích mốc: app bị tắt giữa chừng cũng không quên ảnh nào
+  if (seenPhotos.size) {
+    const cur = await readMissed();
+    const old = new Map(cur.items.map((x) => [x.id, x]));
+    // ảnh vừa thấy lại: đã tải được / đã bị xoá thì bỏ khỏi danh sách; vẫn hụt thì giữ số lần đã thử
+    const items = cur.items.filter((x) => !seenPhotos.has(x.id));
+    for (const m of missed.values()) items.push(old.get(m.id) ?? m);
+    await saveMissed({ ...cur, items });
+  }
   await db.settings.put({ key: 'syncCursor', value: cursor });
   return applied;
 }
 
-/** Áp một bản ghi từ máy chủ nếu nó mới hơn bản trên máy. Trả về true nếu có thay đổi. */
-async function applyRemote(uid: string, r: RemoteRow): Promise<boolean> {
+/** Áp một bản ghi từ máy chủ nếu nó mới hơn bản trên máy. Trả về true nếu có thay đổi, 'missed' nếu chưa tải được tệp ảnh. */
+async function applyRemote(uid: string, r: RemoteRow): Promise<boolean | 'missed'> {
   const metaKey: [string, string] = [r.kind, r.id];
   const meta = await db.syncMeta.get(metaKey);
   const local = await localOne(r.kind, r.id);
@@ -143,14 +225,8 @@ async function applyRemote(uid: string, r: RemoteRow): Promise<boolean> {
     if (!meta && local.updated_at === r.updated_at) await db.syncMeta.put({ kind: r.kind, id: r.id, ver: local.ver });
     return false;
   }
-  if (r.kind === 'photo') {
-    const d = r.data as { id: string; cameraId: string; createdAt: number; type?: string };
-    const { data: blob, error } = await supabase.storage.from('photos').download(`${uid}/${d.id}`);
-    if (error || !blob) return false; // ảnh chưa tải lên xong; lần sau thử lại
-    await db.photos.put({ id: d.id, cameraId: d.cameraId, createdAt: d.createdAt, blob: blob.type ? blob : new Blob([blob], { type: d.type || 'image/jpeg' }) } as Photo);
-  } else {
-    await tableFor(r.kind).put(r.data as never);
-  }
+  if (r.kind === 'photo') return (await downloadPhoto(uid, r)) || 'missed';
+  await tableFor(r.kind).put(r.data as never);
   await db.syncMeta.put({ kind: r.kind, id: r.id, ver: String(r.updated_at) });
   return true;
 }
@@ -215,7 +291,8 @@ async function push(uid: string) {
 let pending = false;
 let blocked = false;
 
-export async function syncNow(): Promise<void> {
+export async function syncNow(opts: { manual?: boolean } = {}): Promise<void> {
+  if (opts.manual) retryAllPhotos = true;
   const session = state.session;
   if (!session || !navigator.onLine || blocked) return;
   if (state.running) { pending = true; return; }
@@ -229,6 +306,7 @@ export async function syncNow(): Promise<void> {
       await clearAccountData();
     }
     await db.settings.put({ key: 'syncUser', value: uid });
+    await retryMissedPhotos(uid);
     await pull(uid);
     await push(uid);
     emit({ lastAt: Date.now(), detail: '' });
@@ -296,7 +374,7 @@ export async function startSync() {
   });
 
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(800); });
-  window.addEventListener('online', () => scheduleSync(800));
+  window.addEventListener('online', () => { retryAllPhotos = true; scheduleSync(800); });
   window.setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 5 * 60 * 1000);
 }
 
@@ -363,7 +441,7 @@ export async function setNewPassword(password: string) {
 async function clearAccountData() {
   await Promise.all([
     db.cameras.clear(), db.photos.clear(), db.thumbs.clear(), db.cutouts.clear(), db.prices.clear(), db.service.clear(), db.wishlist.clear(), db.rolls.clear(),
-    db.syncMeta.clear(), db.settings.bulkDelete(['syncCursor', 'syncLastAt', 'lastBackup', ...SYNCED_SETTINGS])
+    db.syncMeta.clear(), db.settings.bulkDelete(['syncCursor', 'syncLastAt', 'lastBackup', MISSED_PHOTOS, ...SYNCED_SETTINGS])
   ]);
 }
 
@@ -403,7 +481,7 @@ export async function wipeLocalKeepCloud(clearTables: () => Promise<unknown>) {
   try {
     while (state.running) await new Promise((r) => setTimeout(r, 100));
     await db.syncMeta.clear();
-    await db.settings.delete('syncCursor');
+    await db.settings.bulkDelete(['syncCursor', MISSED_PHOTOS]);
     await clearTables();
   } finally {
     blocked = false;

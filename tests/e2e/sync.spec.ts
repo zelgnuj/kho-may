@@ -122,6 +122,90 @@ test('đồng bộ giữa hai thiết bị: máy, ảnh, cuộn film, sửa, xo�
   await A.ctx.close(); await B.ctx.close();
 });
 
+test('ảnh tải hụt khi đồng bộ: lần đồng bộ sau tự tải lại, kể cả ảnh đã hụt từ bản app cũ', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const server = new FakeSupabase();
+  server.confirmEmail = true;
+  const mk = async () => {
+    const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+    await server.attach(ctx);
+    const page = await ctx.newPage();
+    await mockApis(page);
+    return { ctx, page };
+  };
+  const photosOf = async (page: Page) => (await idb(page, 'photos')).length;
+
+  const A = await mk();
+  await importSample(A.page);
+  const xa = (await idb<{ id: string; model: string }>(A.page, 'cameras')).find((c) => c.model === 'XA')!;
+  await A.page.goto(`/may/${xa.id}`);
+  await A.page.locator('input[type=file]').first().setInputFiles(fixture('photo.jpg'));
+  await expect.poll(() => photosOf(A.page)).toBe(1);
+  await login(A.page, { create: true, server });
+  await expect.poll(() => server.files.size, { timeout: 15000 }).toBe(1);
+
+  // Máy B: thông tin về đủ nhưng tệp ảnh tải lỗi. Vài phút sau A lại sửa gì đó nên mốc đồng bộ của B đi qua ảnh này.
+  const B = await mk();
+  server.failDownloads = true;
+  await login(B.page);
+  expect(await idb(B.page, 'cameras')).toHaveLength(4);
+  expect(await photosOf(B.page)).toBe(0);
+  server.clock += 10 * 60_000;
+  await A.page.getByLabel('Tên hiển thị').fill('Lâm');
+  await A.page.getByLabel('Tên hiển thị').blur();
+  await expect.poll(() => server.rows.get('setting:ownerName')?.data, { timeout: 15000 }).toEqual({ value: 'Lâm' });
+  await syncNow(B.page);
+  expect(await photosOf(B.page)).toBe(0);
+
+  // Mạng ổn lại → ảnh tự về, hiện được trong trang máy
+  server.failDownloads = false;
+  await syncNow(B.page);
+  await expect.poll(() => photosOf(B.page), { timeout: 10000 }).toBe(1);
+  await B.page.goto(`/may/${xa.id}`);
+  await expect(B.page.locator('img[src^="blob:"]').first()).toBeVisible();
+
+  // Có đủ rồi thì không tải lại nữa
+  const before = server.downloads;
+  await syncNow(B.page);
+  expect(server.downloads).toBe(before);
+
+  // Máy đã bị hụt ảnh từ bản app cũ: không có ảnh, không có dấu vết gì → vẫn tìm ra và tải về
+  await B.page.evaluate(() => new Promise<void>((res) => {
+    const r = indexedDB.open('kho-may');
+    r.onsuccess = () => {
+      const t = r.result.transaction(['photos', 'syncMeta', 'settings'], 'readwrite');
+      t.objectStore('photos').clear();
+      t.objectStore('syncMeta').delete(IDBKeyRange.bound(['photo', ''], ['photo', '\uffff']));
+      t.objectStore('settings').delete('syncMissedPhotos');
+      t.oncomplete = () => { r.result.close(); res(); };
+    };
+  }));
+  server.failDownloads = true;
+  await syncNow(B.page);
+  expect(await photosOf(B.page)).toBe(0);
+  // có mạng lại → tự tải, không cần bấm gì
+  server.failDownloads = false;
+  await B.page.evaluate(() => { window.dispatchEvent(new Event('online')); });
+  await expect.poll(() => photosOf(B.page), { timeout: 10000 }).toBe(1);
+
+  // Ảnh bị xoá ở máy khác trong lúc đang chờ tải lại → thôi không tải nữa, và không máy nào mất gì thêm
+  const C = await mk();
+  server.failDownloads = true;
+  await login(C.page);
+  expect(await photosOf(C.page)).toBe(0);
+  await A.page.goto(`/may/${xa.id}/sua`);
+  await A.page.getByRole('button', { name: 'Bỏ ảnh' }).first().click();
+  await expect.poll(() => photosOf(A.page)).toBe(0);
+  await syncNow(A.page);
+  await syncNow(C.page);
+  const asked = server.downloads;
+  await syncNow(C.page);
+  expect(server.downloads).toBe(asked);
+  expect([...server.rows.values()].filter((r) => r.deleted).map((r) => r.kind)).toEqual(['photo']);
+
+  await A.ctx.close(); await B.ctx.close(); await C.ctx.close();
+});
+
 test('link trong email: xác nhận tài khoản & đặt lại mật khẩu', async ({ browser }) => {
   const server = new FakeSupabase();
   const ctx = await browser.newContext({ serviceWorkers: 'block' });

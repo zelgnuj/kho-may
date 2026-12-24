@@ -16,6 +16,10 @@ export class FakeSupabase {
   /** true: tạo tài khoản xong phải xác nhận email (như Supabase mặc định) */
   confirmEmail = false;
   confirmed = new Set<string>();
+  /** true: tải ảnh về bị lỗi (mạng chập chờn, máy chủ quá tải) */
+  failDownloads = false;
+  /** số lần app hỏi tải ảnh */
+  downloads = 0;
 
   private ts() { this.clock += 7; return new Date(this.clock).toISOString(); }
 
@@ -78,7 +82,11 @@ export class FakeSupabase {
       const gt = (url.searchParams.get('server_ts') ?? 'gt.1970-01-01T00:00:00Z').slice(3);
       const offset = Number(url.searchParams.get('offset') ?? 0);
       const limit = Number(url.searchParams.get('limit') ?? 1000);
-      const all = [...mine.values()].filter((r) => r.server_ts > gt).sort((a, b) => a.server_ts.localeCompare(b.server_ts));
+      const kind = url.searchParams.get('kind')?.replace(/^eq\./, '');
+      const deleted = url.searchParams.get('deleted')?.replace(/^eq\./, '');
+      const all = [...mine.values()]
+        .filter((r) => r.server_ts > gt && (!kind || r.kind === kind) && (!deleted || String(r.deleted) === deleted))
+        .sort((a, b) => a.server_ts.localeCompare(b.server_ts));
       return json(all.slice(offset, offset + limit));
     }
     const obj = p.match(/^\/storage\/v1\/object\/(?:authenticated\/)?photos\/(.+)$/);
@@ -89,6 +97,8 @@ export class FakeSupabase {
         return json({ Key: `photos/${key}` });
       }
       if (req.method() === 'GET') {
+        this.downloads++;
+        if (this.failDownloads) return json({ error: 'upstream' }, 500);
         const f = this.files.get(key);
         return f ? route.fulfill({ status: 200, contentType: f.type, body: f.body }) : json({ error: 'not found' }, 404);
       }

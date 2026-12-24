@@ -50,7 +50,7 @@ export function AccountPage() {
           </div>
           {sync.error && <p className="down" style={{ fontSize: 13, lineHeight: 1.5 }}>{tx("Lỗi:")}{' '}{sync.error}</p>}
           {sync.detail && <p className="muted" style={{ fontSize: 12 }}>{sync.detail}</p>}
-          <button type="button" className="btn" disabled={sync.running} onClick={() => syncNow()}>{sync.running ? tx("Đang đồng bộ…") : tx("Đồng bộ ngay")}</button>
+          <button type="button" className="btn" disabled={sync.running} onClick={() => syncNow({ manual: true })}>{sync.running ? tx("Đang đồng bộ…") : tx("Đồng bộ ngay")}</button>
           <p className="muted" style={{ fontSize: 12, lineHeight: 1.55 }}>
             {tx("Dữ liệu vẫn nằm trên máy để dùng khi mất mạng; mỗi khi có thay đổi app tự đồng bộ lên tài khoản sau vài giây. Đăng nhập cùng email trên máy khác là thấy đủ máy, ảnh, wishlist, nhật ký film.")}</p>
         </section>

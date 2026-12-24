@@ -10,7 +10,7 @@ import { lang, tx } from './i18n';
  * ====================================================================== */
 
 /** Không đưa vào bản sao lưu: mã bí mật và bộ nhớ đệm */
-const SKIP_SETTING = (k: string) => k === 'priceToken' || k === 'contribToken' || k.startsWith('img:') || k.startsWith('specs:') || k === 'lastBackup' || k === 'backupSnooze';
+const SKIP_SETTING = (k: string) => k === 'priceToken' || k === 'contribToken' || k.startsWith('img:') || k.startsWith('specs:') || k === 'lastBackup' || k === 'backupSnooze' || k === 'syncMissedPhotos';
 
 export interface BackupInfo { at: number; fp: string; cameras: number; photos: number; bytes: number; wishlist?: number }
 

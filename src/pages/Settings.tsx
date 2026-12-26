@@ -18,6 +18,8 @@ import { Segmented } from '../components/ui';
 import { IconBook, IconChevron, IconImage, IconPalette, IconShield, IconSwap, IconTable, IconTag } from '../components/Icons';
 import { CutoutPage, useCutoutLabel } from '../components/CutoutSettings';
 import ImportExport from './Data';
+import Privacy from './Privacy';
+import { DeleteAccountPage } from '../components/DeleteAccount';
 import { lang, locale, setLang, tx, type Lang } from '../lib/i18n';
 
 const ACCENTS = ['#F2A33A', '#FF6B4A', '#7FB8FF', '#C8E06A'];
@@ -33,6 +35,8 @@ export default function SettingsPage() {
     case 'thu-vien': return <LibraryPage />;
     case 'giao-dien': return <AppearancePage />;
     case 'tai-khoan': return <AccountPage />;
+    case 'xoa-tai-khoan': return <DeleteAccountPage />;
+    case 'quyen-rieng-tu': return <Privacy inSettings />;
     case 'tach-nen': return <CutoutPage />;
     default: return <SettingsHome />;
   }
@@ -111,6 +115,7 @@ function SettingsHome() {
         </div>
       </section>
 
+      <p className="px" style={{ textAlign: 'center' }}><Link to="/cai-dat/quyen-rieng-tu" className="text-link muted" style={{ fontSize: 13 }}>{tx("Quyền riêng tư")}</Link></p>
       <p className="px muted mono" style={{ fontSize: 11, textAlign: 'center' }}>{tx("Camera Cabinet · bản")}{' '}{VERSION}</p>
     </div>
   );

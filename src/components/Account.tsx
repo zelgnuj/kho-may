@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { db, setSetting, useSettings } from '../db';
 import { NETWORK_MSG, isNetworkError, sendReset, sessionFromUrlHash, setNewPassword, signIn, signOut, signUp, syncNow, useSync } from '../lib/sync';
 import { Segmented } from './ui';
@@ -58,6 +59,7 @@ export function AccountPage() {
           <h2 className="h-mono">{tx("ĐĂNG XUẤT")}</h2>
           <button type="button" className="btn secondary" onClick={() => out(false)}>{tx("Đăng xuất, giữ dữ liệu trên máy")}</button>
           <button type="button" className="btn danger" onClick={() => out(true)}>{tx("Đăng xuất và xoá dữ liệu trên máy này")}</button>
+          <Link to="/cai-dat/xoa-tai-khoan" className="text-link down" style={{ fontSize: 13, alignSelf: 'center' }}>{tx("Xoá tài khoản")}</Link>
         </section>
       </SubPage>
     );
@@ -133,7 +135,7 @@ export function AuthForm() {
       {mode === 'in' && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start', padding: 0 }} disabled={busy} onClick={forgot}>{tx("Quên mật khẩu?")}</button>}
       {err && <p className="down" style={{ fontSize: 13, lineHeight: 1.5 }}>{err}</p>}
       {info && <p className="info-box">{info}</p>}
-      <p className="muted" style={{ fontSize: 12, lineHeight: 1.55 }}>{tx("Dữ liệu đang có trên máy này sẽ được đưa lên tài khoản ngay sau khi đăng nhập.")}</p>
+      <p className="muted" style={{ fontSize: 12, lineHeight: 1.55 }}>{tx("Dữ liệu đang có trên máy này sẽ được đưa lên tài khoản ngay sau khi đăng nhập.")}{' '}<Link to="/quyen-rieng-tu" className="text-link">{tx("Quyền riêng tư")}</Link></p>
     </div>
   );
 }

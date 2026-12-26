@@ -21,6 +21,7 @@ PWA quản lý bộ sưu tập máy ảnh film của Lâm. Production: https://k
   - `image.ts`: ảnh mẫu từ Wikimedia Commons (`?list=1` trả tối đa 8 ảnh ứng viên, chỉ giấy phép tự do, tên file phải chứa tên mẫu).
   - `specs.ts`: tra thông số mẫu máy bằng Gemini + Google Search, trả đúng các ô của ContributeSheet kèm nguồn; app chỉ điền sẵn, người dùng duyệt rồi mới lưu đóng góp. Env: `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định gemini-3.5-flash-lite; model bị ngừng thì tự chuyển sang model Google gợi ý), `SPECS_LIMIT`, dùng chung `PRICE_TOKEN` nếu có.
   - `keepalive.ts`: Vercel Cron mỗi ngày đọc 1 dòng Supabase để dự án free không bị tạm dừng.
+- App gửi dữ liệu tới một nơi mới (API ngoài, báo lỗi, thống kê) thì cập nhật trang quyền riêng tư `src/pages/Privacy.tsx`.
 - Client env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
 
 ## Quy ước code

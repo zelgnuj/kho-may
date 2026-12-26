@@ -93,8 +93,13 @@ Cài đặt → Sao lưu tạo một file `.zip` gồm `backup.json` + thư mụ
 - App vẫn local-first (IndexedDB). `src/lib/sync.ts`: kéo thay đổi mới trước, rồi đẩy những bản ghi khác với `syncMeta`; bản ghi biến mất trên máy → gửi bia mộ. Tự đồng bộ vài giây sau khi dữ liệu đổi, khi mở app, khi có mạng lại, và mỗi 5 phút.
 - Hai thiết bị cùng sửa một máy / món wishlist / cuộn film: `src/lib/merge.ts` so cả hai với bản ở lần đồng bộ trước (`syncMeta.base`) rồi gộp từng ô; cùng một ô thì bản sửa sau thắng, danh sách (thẻ, ống kính, link) giữ phần thêm của cả hai. Một bên xoá, một bên sửa: bản sau thắng. Thêm ô mới chỉ có nghĩa khi đi cùng ô khác (như giá + loại tiền) → khai báo trong `GROUPS`. Form sửa chỉ ghi các ô đã đổi (`changedFields`), không ghi cả bản lúc mở form.
 - Đăng nhập bằng email + mật khẩu ngay trong app (link/mã qua email không hợp với app ngoài màn hình chính iPhone, và Supabase chỉ cho sửa mẫu email khi có SMTP riêng). Email chỉ dùng để xác nhận tài khoản (`/xac-nhan`) và đặt lại mật khẩu (`/dat-lai-mat-khau`). Supabase → Authentication → URL Configuration: Site URL `https://kho-may.vercel.app`, Redirect URLs `https://kho-may.vercel.app/**`.
+- Xoá tài khoản (Cài đặt → Tài khoản → Xoá tài khoản, `deleteAccount` trong `src/lib/sync.ts`): gõ lại mật khẩu, app xoá tệp ảnh ở Storage rồi gọi hàm `delete_my_account` (`supabase/migrations/002_delete_account.sql`) xoá dòng `auth.users`, mọi `records` bị xoá theo. Hàm từ chối khi còn ảnh; máy chủ chưa cài hàm thì app báo và không xoá gì. Mặc định giữ bộ sưu tập trên máy và gỡ dấu tài khoản cũ, đăng nhập tài khoản mới thì được đưa lên.
 - Khoá `anon` nằm trong `src/lib/supabase.ts` (công khai theo thiết kế của Supabase; ghi đè được bằng `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`).
 - Máy chủ email mặc định của Supabase chỉ gửi tới email thành viên của project; mở cho người khác cần cấu hình SMTP riêng.
+
+## Quyền riêng tư
+
+Trang `/quyen-rieng-tu` (`src/pages/Privacy.tsx`) mở được không cần đăng nhập, có link ở ô đăng nhập và cuối trang Cài đặt. Đổi chỗ app lưu hoặc gửi dữ liệu (thêm API ngoài, thống kê, báo lỗi…) thì sửa trang này và ngày cập nhật.
 
 ## Ngôn ngữ (tiếng Anh / tiếng Việt)
 

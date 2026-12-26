@@ -360,6 +360,7 @@ async function push(uid: string) {
 
 let pending = false;
 let blocked = false;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function syncNow(opts: { manual?: boolean } = {}): Promise<void> {
   if (opts.manual) retryAllPhotos = true;
@@ -535,6 +536,87 @@ export async function signOut(wipeLocal: boolean) {
       await clearAccountData();
       await db.settings.delete('syncUser');
     }
+  } finally {
+    blocked = false;
+  }
+  emit({ session: null, lastAt: null, error: null });
+}
+
+/* ---------- Xoá tài khoản ---------- */
+
+/** Tải nốt dữ liệu trên tài khoản về máy trước khi xoá. Trả về số ảnh vẫn chưa tải được. */
+export async function pullBeforeDelete(): Promise<number> {
+  while (state.running) await sleep(100);
+  await syncNow({ manual: true });
+  while (state.running) await sleep(100);
+  if (state.error || !navigator.onLine) throw new Error(tx("Chưa tải đủ dữ liệu về máy này nên app chưa xoá gì. Thử lại khi có mạng, hoặc chọn xoá luôn dữ liệu trên máy."));
+  return (await readMissed()).items.length;
+}
+
+/** Đúng là chủ tài khoản: gõ lại mật khẩu */
+export async function confirmPassword(password: string) {
+  const email = state.session?.user.email;
+  if (!email) throw new Error(tx("Bạn chưa đăng nhập"));
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw /invalid login credentials/i.test(error.message) ? new Error(tx("Sai mật khẩu")) : authError(error.message);
+}
+
+/** Máy chủ trả true khi đã xoá, false khi còn tệp ảnh (chưa xoá gì) */
+async function deleteAccountRow(): Promise<boolean> {
+  const { data, error } = await supabase.rpc('delete_my_account');
+  if (!error) return data === true;
+  if (error.code === 'PGRST202') throw new Error(tx("Máy chủ chưa bật tính năng xoá tài khoản. Chưa có gì bị xoá."));
+  // mất mạng đúng lúc nhận trả lời: hỏi lại xem tài khoản còn không
+  const { error: gone } = await supabase.auth.getUser();
+  if (gone?.code === 'user_not_found') return true;
+  throw authError(error.message);
+}
+
+/** Xoá mọi tệp ảnh của tài khoản ở Storage */
+async function deleteCloudPhotos(uid: string) {
+  const bucket = supabase.storage.from('photos');
+  for (let before = ''; ;) {
+    const { data, error } = await bucket.list(uid, { limit: 500 });
+    if (error) throw authError(error.message);
+    if (!data.length) return;
+    const names = data.map((f) => f.name).join();
+    if (names === before) throw new Error(tx("Không xoá được ảnh trên máy chủ. Tài khoản vẫn còn, thử lại sau ít phút."));
+    before = names;
+    const { error: failed } = await bucket.remove(data.map((f) => `${uid}/${f.name}`));
+    if (failed) throw authError(failed.message);
+  }
+}
+
+/**
+ * Xoá hẳn tài khoản: ảnh, mọi bản ghi, rồi chính tài khoản. Hỏi máy chủ trước khi đụng tới ảnh,
+ * nên máy chủ chưa có hàm xoá thì không mất gì.
+ * Giữ dữ liệu trên máy: gỡ dấu "thuộc tài khoản cũ" để sau này đăng nhập tài khoản mới thì được đưa lên, không bị dọn.
+ */
+export async function deleteAccount(wipeLocal: boolean) {
+  const session = state.session;
+  if (!session) throw new Error(tx("Bạn chưa đăng nhập"));
+  blocked = true;
+  window.clearTimeout(debounce);
+  let photosGone = false;
+  try {
+    while (state.running) await sleep(100);
+    if (!(await deleteAccountRow())) {
+      photosGone = true;
+      await deleteCloudPhotos(session.user.id);
+      if (!(await deleteAccountRow())) throw new Error(tx("Không xoá được ảnh trên máy chủ. Tài khoản vẫn còn, thử lại sau ít phút."));
+    }
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* tài khoản không còn */ }
+    try { localStorage.removeItem('camera-cabinet-auth'); } catch { /* bỏ qua */ }
+    if (wipeLocal) await clearAccountData();
+    else {
+      await db.syncMeta.clear();
+      await db.settings.bulkDelete(['syncCursor', 'syncLastAt', MISSED_PHOTOS]);
+    }
+    await db.settings.delete('syncUser');
+  } catch (e) {
+    // hỏng giữa chừng, tài khoản vẫn còn: đánh dấu để lần đồng bộ sau đưa lại ảnh từ máy này lên
+    if (photosGone) await db.syncMeta.where('kind').equals('photo').modify({ ver: '0' });
+    throw e;
   } finally {
     blocked = false;
   }

@@ -29,6 +29,11 @@ export class FakeSupabase {
   down = false;
   /** chạy một lần ngay trước khi ghi lượt đẩy tới (giả lập thiết bị khác ghi chen vào giữa) */
   beforePush: (() => void) | null = null;
+  /** false: máy chủ chưa cài hàm xoá tài khoản (migration 002) */
+  canDelete = true;
+  /** true: ảnh đã xoá xong nhưng bước xoá tài khoản bị lỗi */
+  failDelete = false;
+  deleteCalls = 0;
   /** số lần app hỏi tải ảnh */
   downloads = 0;
 
@@ -91,6 +96,15 @@ export class FakeSupabase {
       }
       return json(n);
     }
+    if (p === '/rest/v1/rpc/delete_my_account') {
+      this.deleteCalls++;
+      if (!this.canDelete) return json({ code: 'PGRST202', message: 'Could not find the function public.delete_my_account without parameters in the schema cache' }, 404);
+      if ([...this.files.keys()].some((k) => k.startsWith(`${uid}/`))) return json(false);
+      if (this.failDelete) return json({ code: 'XX000', message: 'lỗi máy chủ' }, 400);
+      const email = [...this.ids].find(([, id]) => id === uid)?.[0] ?? '';
+      this.accounts.delete(email); this.confirmed.delete(email); this.ids.delete(email); this.store.delete(uid);
+      return json(true);
+    }
     if (p === '/rest/v1/records') {
       const gt = (url.searchParams.get('server_ts') ?? 'gt.1970-01-01T00:00:00Z').slice(3);
       const offset = Number(url.searchParams.get('offset') ?? 0);
@@ -116,6 +130,10 @@ export class FakeSupabase {
         const f = this.files.get(key);
         return f ? route.fulfill({ status: 200, contentType: f.type, body: f.body }) : json({ error: 'not found' }, 404);
       }
+    }
+    if (p === '/storage/v1/object/list/photos') {
+      const { prefix, limit } = req.postDataJSON() as { prefix: string; limit: number };
+      return json([...this.files.keys()].filter((k) => k.startsWith(`${prefix}/`)).slice(0, limit).map((k) => ({ name: k.slice(prefix.length + 1), id: k })));
     }
     if (p === '/storage/v1/object/photos' && req.method() === 'DELETE') {
       for (const k of (req.postDataJSON().prefixes ?? []) as string[]) this.files.delete(k);

@@ -129,6 +129,12 @@ h1, h2, h3, p { margin: 0; }
 .rows > *:last-child { border-bottom: 0; }
 .dashed { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 14px; border: 1px dashed var(--line-strong); font-size: 13px; line-height: 1.5; color: var(--text-2); }
 .link-btn { height: 36px; padding: 0 4px; border: 0; background: transparent; font-size: 13px; color: var(--accent); }
+.text-link { text-decoration: underline; text-underline-offset: 3px; }
+.text-link.muted { color: var(--muted); }
+.text-link.down { color: var(--down); padding: 10px; }
+/* Đoạn chữ dài (quyền riêng tư, xoá tài khoản) */
+.prose { display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.6; color: var(--text-2); }
+.prose ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
 .empty { padding: 32px 20px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 
 /* Nút */
@@ -298,7 +304,8 @@ select.input { appearance: none; -webkit-appearance: none; background-image: lin
 .sub-head { display: flex; flex-direction: column; gap: 10px; }
 .back-link { display: inline-flex; align-items: center; gap: 4px; height: 36px; font-size: 14px; color: var(--accent); align-self: flex-start; margin-left: -6px; }
 .sub-title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.sub-title-row .title-xl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* overflow hidden cắt mất dấu của chữ hoa (Ả, Ề…) → chừa chỗ phía trên, kéo lại bằng margin âm */
+.sub-title-row .title-xl { padding-top: .3em; margin-top: -.3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .profile-card { display: flex; align-items: center; gap: 14px; margin: 0 20px; padding: 14px 16px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); color: var(--text); }
 .avatar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 22px; color: #1a1208; flex: none; }
 .menu-group { display: flex; flex-direction: column; gap: 8px; }

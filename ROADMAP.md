@@ -14,7 +14,6 @@
 - **Google Play:** đóng gói PWA thành app Android (TWA). Gần như không phải sửa code.
 - **App Store:** bọc bằng Capacitor, giữ nguyên code React. Cần:
   - Mac + Xcode (hoặc build trên cloud) và tài khoản Apple Developer.
-  - Trang chính sách quyền riêng tư; nút **xoá tài khoản** trong app (Apple bắt buộc khi có đăng nhập).
   - Link xác nhận email / đặt lại mật khẩu mở thẳng vào app (universal link).
   - Tính năng native để qua vòng duyệt và có ích thật: thông báo đẩy (hạn trả máy, nhắc sao lưu, wishlist về tầm giá), widget màn hình chính, chụp ảnh và chia sẻ native.
 - Kiểm tra lại phí tài khoản và luật thanh toán trong app trước khi làm.

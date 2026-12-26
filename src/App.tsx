@@ -18,6 +18,7 @@ import { useSync } from './lib/sync';
 import { tx } from './lib/i18n';
 import WishlistPage, { WishDetail, WishEdit } from './pages/Wishlist';
 import SettingsPage from './pages/Settings';
+import Privacy from './pages/Privacy';
 
 const scrollMemory = new Map<string, number>();
 
@@ -93,7 +94,7 @@ export default function App() {
   }, [settings.priceToken, settings.autoPrice, uid]);
 
   const [skipLogin, setSkipLogin] = useState(() => { try { return sessionStorage.getItem('skip-login') === '1'; } catch { return false; } });
-  const landing = /^\/(xac-nhan|dat-lai-mat-khau)/.test(loc.pathname);
+  const landing = /^\/(xac-nhan|dat-lai-mat-khau|quyen-rieng-tu)/.test(loc.pathname);
   const localCount = useLiveQuery(() => db.cameras.filter((c) => !c.deletedAt).count(), []);
 
   // Màn chào (cài app + đăng nhập) chỉ cho máy chưa có dữ liệu. Máy đã có dữ liệu thì luôn vào thẳng app:
@@ -129,6 +130,7 @@ export default function App() {
         <Route path="/du-lieu" element={<Navigate to="/cai-dat/nhap-xuat" replace />} />
         <Route path="/xac-nhan" element={<AuthLanding kind="confirm" />} />
         <Route path="/dat-lai-mat-khau" element={<AuthLanding kind="reset" />} />
+        <Route path="/quyen-rieng-tu" element={<Privacy />} />
         <Route path="/cai-dat" element={<SettingsPage />} />
         <Route path="/cai-dat/:section" element={<SettingsPage />} />
         <Route path="*" element={<Collection />} />

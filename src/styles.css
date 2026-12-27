@@ -150,8 +150,10 @@ h1, h2, h3, p { margin: 0; }
 
 /* Segmented */
 .seg { display: grid; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
-.seg button { height: 40px; border-radius: 9px; border: 0; background: transparent; font-size: 13px; color: var(--muted); }
-.seg button.on { background: var(--surface-3); color: var(--text); font-weight: 600; }
+.seg { position: relative; }
+.seg-thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n)); border-radius: 9px; background: var(--surface-3); transform: translateX(calc(var(--at) * (100% + 4px))); }
+.seg button { position: relative; height: 40px; border-radius: 9px; border: 0; background: transparent; font-size: 13px; color: var(--muted); }
+.seg button.on { color: var(--text); font-weight: 600; }
 
 /* Form */
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
@@ -524,3 +526,76 @@ button.nav-add { border: 0; cursor: pointer; }
 .save-err { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; border: 1px solid rgba(232, 163, 61, .45); background: rgba(232, 163, 61, .07); font-size: 13px; line-height: 1.45; color: var(--text-2); }
 .save-err b { color: var(--text); font-weight: 600; }
 .save-err .btn { align-self: flex-start; margin-top: 4px; }
+
+/* ======================================================================
+ * Chuyển động (phần điều khiển ở src/lib/motion.ts). Ngắn, êm, và tắt hết khi máy bật "Giảm chuyển động".
+ * ====================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  /* Bấm vào thì lún nhẹ, thả ra bật lại */
+  .btn, .pill-btn, .icon-btn, .chip, .toggle, .card, .stat, .quick-hero, .quick-tile, .pick-free, .nav-add, .photo-slot { transition: transform .22s cubic-bezier(.32, .72, 0, 1), background-color .18s, border-color .18s, color .18s; }
+  .btn:active:not(:disabled), .pill-btn:active, .chip:active, .toggle:active, .pick-free:active { transform: scale(.96); transition-duration: .08s; }
+  .icon-btn:active, .nav-add:active { transform: scale(.9); transition-duration: .08s; }
+  .card:active, .stat:active, .quick-hero:active, .quick-tile:active { transform: scale(.97); transition-duration: .08s; }
+  .list-row, .menu-row, .pick-row { transition: opacity .18s, background-color .18s; }
+  .list-row:active, .pick-row:active { opacity: .6; transition-duration: .05s; }
+
+  .seg-thumb { transition: transform .3s cubic-bezier(.32, .72, 0, 1); }
+  .seg button, .views button { transition: color .18s, background-color .18s; }
+  .nav-item { transition: color .18s; }
+  .nav-item svg { transition: transform .3s cubic-bezier(.34, 1.56, .64, 1); }
+  .nav-item.active svg { transform: translateY(-1px) scale(1.1); }
+
+  /* Thông báo nhỏ: trồi lên, tự lặn xuống ngay trước khi bị gỡ (2,6 giây, khớp App.tsx) */
+  .toast { animation: toast 2.6s linear both; }
+  .model-check, .save-err, .ai-status { animation: rise .3s cubic-bezier(.32, .72, 0, 1) both; }
+
+  /* Biểu đồ vẽ dần từ trái sang, cột mọc lên từ đáy */
+  .draw-x { animation: draw-x .8s cubic-bezier(.4, 0, .2, 1) both; }
+  .mc-bar { transform-origin: bottom; animation: grow-y .5s cubic-bezier(.32, .72, 0, 1) both; }
+  .bl-bar { transform-origin: left; animation: grow-x .5s cubic-bezier(.32, .72, 0, 1) both; }
+
+  .no-vt .page { animation: fade-in .2s ease-out; }
+}
+@keyframes toast {
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(.96); animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
+  11%, 93% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, 8px); }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes draw-x { from { clip-path: inset(-20px 100% -20px 0); } to { clip-path: inset(-20px 0 -20px 0); } }
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+
+.sheet-backdrop.leaving { pointer-events: none; }
+
+/* Chuyển trang. data-vt: open/close = ảnh máy phóng to / thu về ô trong danh sách · push/pop = vào sâu / lùi lại · tab = đổi mục */
+html[data-vt] .bottom-nav { view-transition-name: nav; }
+html[data-vt="open"] .showcase-shade, html[data-vt="close"] .showcase-shade { view-transition-name: cam-shade; }
+html[data-vt="open"] .showcase-info, html[data-vt="close"] .showcase-info { view-transition-name: cam-info; }
+html[data-vt="open"] .hero-actions, html[data-vt="close"] .hero-actions { view-transition-name: cam-actions; }
+html[data-vt="open"] .detail-sheet, html[data-vt="close"] .detail-sheet { view-transition-name: cam-sheet; }
+
+::view-transition { background: var(--bg); }
+::view-transition-group(*) { animation-duration: .34s; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: .2s; }
+::view-transition-group(cam) { overflow: hidden; border-radius: 16px; }
+::view-transition-old(cam), ::view-transition-new(cam) { width: 100%; height: 100%; object-fit: cover; animation-duration: .26s; }
+
+html[data-vt="push"]::view-transition-old(root) { animation: vt-out-left .11s ease-out both; }
+html[data-vt="push"]::view-transition-new(root) { animation: vt-in-right .3s .05s cubic-bezier(.32, .72, 0, 1) both; }
+html[data-vt="pop"]::view-transition-old(root) { animation: vt-out-right .11s ease-out both; }
+html[data-vt="pop"]::view-transition-new(root) { animation: vt-in-left .3s .05s cubic-bezier(.32, .72, 0, 1) both; }
+::view-transition-new(cam-info):only-child, ::view-transition-new(cam-actions):only-child { animation: vt-in-up .3s .08s cubic-bezier(.32, .72, 0, 1) both; }
+::view-transition-new(cam-sheet):only-child { animation: vt-in-up .34s cubic-bezier(.32, .72, 0, 1) both; }
+::view-transition-old(cam-info):only-child, ::view-transition-old(cam-actions):only-child, ::view-transition-old(cam-shade):only-child, ::view-transition-old(cam-sheet):only-child { animation: fade-out .12s ease-out both; }
+::view-transition-old(nav):only-child { animation: vt-nav-out .22s ease-in both; }
+::view-transition-new(nav):only-child { animation: vt-nav-in .3s cubic-bezier(.32, .72, 0, 1) both; }
+@keyframes vt-out-left { to { opacity: 0; transform: translateX(-28px); } }
+@keyframes vt-in-right { from { opacity: 0; transform: translateX(44px); } }
+@keyframes vt-out-right { to { opacity: 0; transform: translateX(44px); } }
+@keyframes vt-in-left { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes vt-in-up { from { opacity: 0; transform: translateY(24px); } }
+@keyframes vt-nav-out { to { transform: translateY(100%); } }
+@keyframes vt-nav-in { from { transform: translateY(100%); } }

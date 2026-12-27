@@ -1,8 +1,9 @@
 import { cameraMatches } from '../lib/search';
 import { BackupReminder } from '../components/Backup';
 import { loanStatus } from '../lib/loans';
+import { useCount, useListMotion } from '../lib/motion';
 import { refreshViewOrder, useViewOrder, viewedAt } from '../lib/viewOrder';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { cardPriceMode, db, useCameras, useSettings, type Camera } from '../db';
@@ -97,6 +98,9 @@ export default function Collection() {
     return list;
   }, [all, filter, q, sortIdx, viewOrder]);
 
+  const listRef = useRef<HTMLDivElement>(null);
+  useListMotion(listRef, items.map((c) => c.id).join(), view);
+
   const total = owned.reduce((s, c) => s + (c.marketValue ?? 0), 0);
   const loaded = owned.filter((c) => c.film).length;
   const overdue = owned.filter((c) => c.loan && loanStatus(c.loan).overdue);
@@ -147,13 +151,7 @@ export default function Collection() {
         </div>
       ) : (
         <>
-          <section className="stats px" aria-label={tx("Tổng quan")}>
-            <div className="stat"><span className="k">{tx("Số máy")}</span><span className="v">{owned.length}</span></div>
-            <Link to="/gia-tri" className="stat"><span className="k">{tx("Ước tính")}</span><span className="v"><Money vnd={total} /></span></Link>
-            <Link to="/film" className="stat">
-              <span className="k">Film{waitingDev ? tx(" · {0} chờ tráng", waitingDev) : ''}</span><span className="v" style={{ color: 'var(--accent)' }}>{loaded}<small> {' '}{tx("lắp")}</small></span>
-            </Link>
-          </section>
+          <Stats count={owned.length} total={total} loaded={loaded} waitingDev={waitingDev} />
 
           <div className="px">
             <label className="search">
@@ -183,7 +181,7 @@ export default function Collection() {
           {items.length === 0 && <p className="px muted" style={{ fontSize: 14 }}>{tx("Không có máy nào khớp.")}</p>}
 
           {view === 'grid' && (
-            <div className="grid px">
+            <div ref={listRef} className="grid px">
               {items.map((c) => {
                 const pct = priceMode === 'market' ? changePct(byCam.get(c.id)) : null;
                 return (
@@ -214,7 +212,7 @@ export default function Collection() {
           )}
 
           {view === 'list' && (
-            <div className="list px">
+            <div ref={listRef} className="list px">
               {items.map((c) => (
                 <Link key={c.id} to={`/may/${c.id}`} className="list-row">
                   <div className="list-thumb">
@@ -236,7 +234,7 @@ export default function Collection() {
           )}
 
           {view === 'shelf' && (
-            <div className="shelf px">
+            <div ref={listRef} className="shelf px">
               {items.map((c) => (
                 <Link key={c.id} to={`/may/${c.id}`} className="card" style={{ gap: 6 }}>
                   <div className="tile">
@@ -251,5 +249,20 @@ export default function Collection() {
         </>
       )}
     </div>
+  );
+}
+
+/** Tách riêng để con số chạy mà không phải vẽ lại cả danh sách */
+function Stats({ count, total, loaded, waitingDev }: { count: number; total: number; loaded: number; waitingDev: number }) {
+  const n = useCount('count', count);
+  const vnd = useCount('total', total);
+  return (
+    <section className="stats px" aria-label={tx("Tổng quan")}>
+      <div className="stat"><span className="k">{tx("Số máy")}</span><span className="v">{n}</span></div>
+      <Link to="/gia-tri" className="stat"><span className="k">{tx("Ước tính")}</span><span className="v"><Money vnd={vnd} /></span></Link>
+      <Link to="/film" className="stat">
+        <span className="k">Film{waitingDev ? tx(" · {0} chờ tráng", waitingDev) : ''}</span><span className="v" style={{ color: 'var(--accent)' }}>{loaded}<small> {' '}{tx("lắp")}</small></span>
+      </Link>
+    </section>
   );
 }

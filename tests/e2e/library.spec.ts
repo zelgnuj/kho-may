@@ -128,6 +128,7 @@ test('chưa đăng nhập: không tự gửi tên máy đi đâu, thêm máy nh�
   const asked = await start(page, () => found, { signedIn: false });
   await page.goto('/them');
   await pick(page, 'contax', 'T2');
+  await expect(page.locator('.leaving')).toHaveCount(0); // bảng chọn mẫu trượt xuống xong (trong đó cũng có dòng chữ này)
   await expect(page.getByText('Chưa có trong thư viện')).toBeVisible();
   await page.getByRole('button', { name: 'Lưu máy' }).click();
   await page.waitForURL(/\/may\//);

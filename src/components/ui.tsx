@@ -11,6 +11,7 @@ import { findModel, useCatalogVersion } from '../lib/catalog';
 import { useSampleImage } from '../lib/sampleImage';
 import { IconCamera, IconClose, IconFilm, IconHeart, IconSettings } from './Icons';
 import { lang, tx } from '../lib/i18n';
+import { EASE, calm } from '../lib/motion';
 
 export function BottomNav() {
   const cls = ({ isActive }: { isActive: boolean }) => 'nav-item' + (isActive ? ' active' : '');
@@ -28,8 +29,10 @@ export function BottomNav() {
 export function Segmented<T extends string>({ value, options, onChange, label, colorFor }: {
   value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string; colorFor?: (v: T) => string | undefined;
 }) {
+  const at = options.findIndex((o) => o.value === value);
   return (
-    <div className="seg" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div className="seg" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, '--n': options.length, '--at': at } as React.CSSProperties}>
+      {at >= 0 && <span className="seg-thumb" aria-hidden="true" />}
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -53,7 +56,7 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
   if (!open) return null;
   // Gắn thẳng vào <body>: sheet mở từ thanh dưới (có backdrop-filter) sẽ không bị kẹt trong khung của thanh đó
   return createPortal(
-    <div className="sheet-backdrop" onClick={onClose} style={vv ? { top: vv.top, height: vv.height, bottom: 'auto', '--vvh': `${vv.height}px` } as React.CSSProperties : undefined}>
+    <SheetBackdrop onClick={onClose} style={vv ? { top: vv.top, height: vv.height, bottom: 'auto', '--vvh': `${vv.height}px` } as React.CSSProperties : undefined}>
       <div className={'sheet' + (tall ? ' tall' : '')} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{title}</h2>
@@ -61,9 +64,49 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
         </div>
         {children}
       </div>
-    </div>,
+    </SheetBackdrop>,
     document.body
   );
+}
+
+/** Sheet vừa đóng: bản sao đang trượt xuống. Mở sheet khác ngay sau đó thì bỏ bản sao và không làm mờ nền lại. */
+let leaving: { el: HTMLElement; at: number } | null = null;
+
+/**
+ * Nền mờ của sheet, lo luôn phần trượt lên / trượt xuống.
+ * Lúc đóng, React gỡ sheet ngay (có chỗ gỡ cả component), nên thứ trượt xuống là một bản sao không bấm được.
+ */
+function SheetBackdrop({ children, onClick, style }: { children: ReactNode; onClick: () => void; style?: React.CSSProperties }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const panel = el.firstElementChild as HTMLElement;
+    const born = performance.now();
+    if (!calm() && el.animate) {
+      const swap = leaving && born - leaving.at < 80;
+      if (swap) leaving!.el.remove();
+      else el.animate([{ backgroundColor: 'transparent' }, {}], { duration: 220, easing: 'ease-out' });
+      // Có ô đang được chọn để gõ (bàn phím sắp mở) thì chỉ nhích nhẹ, để iPhone không đặt con trỏ sai chỗ
+      const from = swap || panel.contains(document.activeElement) ? '28px' : '100%';
+      panel.animate([{ transform: `translateY(${from})` }, { transform: 'none' }], { duration: 340, easing: EASE });
+    }
+    return () => {
+      if (calm() || !el.animate || document.documentElement.dataset.vt || performance.now() - born < 60) return;
+      const ghost = el.cloneNode(true) as HTMLElement;
+      ghost.className += ' leaving';
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.inert = true;
+      // bản sao chỉ để nhìn: bỏ tên gọi để không trùng với nội dung thật (nhãn, id, nhóm nút chọn)
+      ghost.querySelectorAll('*').forEach((d) => ['role', 'id', 'name', 'for', 'aria-label', 'placeholder'].forEach((a) => d.removeAttribute(a)));
+      document.body.append(ghost);
+      const g = ghost.firstElementChild as HTMLElement;
+      g.scrollTop = panel.scrollTop;
+      leaving = { el: ghost, at: performance.now() };
+      g.animate([{ transform: 'none' }, { transform: 'translateY(100%)' }], { duration: 220, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+      ghost.animate([{}, { backgroundColor: 'transparent' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).finished.then(() => ghost.remove(), () => ghost.remove());
+    };
+  }, []);
+  return <div ref={ref} className="sheet-backdrop" onClick={onClick} style={style}>{children}</div>;
 }
 
 /**
@@ -152,7 +195,7 @@ export function Sparkline({ values, color, height = 64 }: { values: number[]; co
   const last = pts[pts.length - 1];
   return (
     <svg width="100%" height={height} viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none" role="img" aria-label={tx("Diễn biến giá")}>
-      <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <path className="draw-x" d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       <circle cx={last[0]} cy={last[1]} r={3.5} fill={color} />
     </svg>
   );

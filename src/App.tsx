@@ -1,5 +1,5 @@
 import Showcase from './pages/Showcase';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { db, useSettings } from './db';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -15,19 +15,20 @@ import FilmPage from './pages/Film';
 import { AuthLanding } from './components/Account';
 import { Welcome } from './components/Welcome';
 import { useSync } from './lib/sync';
+import { scrollTarget, usePageMotion, useScrollMemory } from './lib/motion';
 import { tx } from './lib/i18n';
 import WishlistPage, { WishDetail, WishEdit } from './pages/Wishlist';
 import SettingsPage from './pages/Settings';
 import Privacy from './pages/Privacy';
 
-const scrollMemory = new Map<string, number>();
-
 export default function App() {
   const settings = useSettings();
   // tiền hiển thị (VNĐ / USD) — đặt trước khi các trang con vẽ
   setDisplayMoney(settings.displayCurrency, settings.rates.USD);
-  const loc = useLocation();
-  const [msg, setMsg] = useState<string | null>(null);
+  const navType = useNavigationType();
+  const real = useLocation();
+  const loc = usePageMotion(real, navType); // trang đang hiện
+  const [toastMsg, setToast] = useState<{ text: string; n: number } | null>(null);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--accent', settings.accent);
@@ -41,10 +42,8 @@ export default function App() {
 
   // Cuộn: trang mới lên đầu; bấm lùi thì về đúng chỗ cũ. Sau khi chuyển trang, nhích cuộn 1px để
   // Safari trên iPhone vẽ lại toàn bộ màn hình (tránh lỗi màn hình đen chỉ còn vài mảng).
-  const navType = useNavigationType();
   useEffect(() => {
-    const key = loc.pathname + loc.search;
-    const target = navType === 'POP' ? scrollMemory.get(key) ?? 0 : 0;
+    const target = scrollTarget(loc, navType);
     let tries = 0;
     let raf = 0;
     const apply = () => {
@@ -59,20 +58,14 @@ export default function App() {
     raf = requestAnimationFrame(apply);
     return () => cancelAnimationFrame(raf);
   }, [loc.pathname, loc.search]); // eslint-disable-line react-hooks/exhaustive-deps
-  // nhớ vị trí cuộn của trang đang xem (gỡ ngay khi đổi trang, trước khi trình duyệt tự kéo cuộn về)
-  useLayoutEffect(() => {
-    const key = loc.pathname + loc.search;
-    const save = () => scrollMemory.set(key, window.scrollY);
-    window.addEventListener('scroll', save, { passive: true });
-    return () => window.removeEventListener('scroll', save);
-  }, [loc.pathname, loc.search]);
+  useScrollMemory(real, loc);
 
   useEffect(() => {
     let t: number | undefined;
     const on = (e: Event) => {
-      setMsg((e as CustomEvent<string>).detail);
+      setToast((p) => ({ text: (e as CustomEvent<string>).detail, n: (p?.n ?? 0) + 1 }));
       window.clearTimeout(t);
-      t = window.setTimeout(() => setMsg(null), 2600);
+      t = window.setTimeout(() => setToast(null), 2600);
     };
     window.addEventListener('kho-toast', on);
     return () => window.removeEventListener('kho-toast', on);
@@ -101,11 +94,12 @@ export default function App() {
   // bị đăng xuất (máy chủ tạm nghỉ, phiên hết hạn) chỉ hiện một dải nhắc, không chặn cả app.
   if (!landing && (!sync.ready || localCount === undefined)) return <div className="app" />;
   const signedOut = sync.ready && !sync.session;
+  const toast = toastMsg && <div key={toastMsg.n} className="toast" role="status">{toastMsg.text}</div>;
   if (!landing && signedOut && !skipLogin && localCount === 0) {
     return (
       <div className="app">
         <Welcome onSkip={() => { try { sessionStorage.setItem('skip-login', '1'); } catch { /* bỏ qua */ } setSkipLogin(true); }} />
-        {msg && <div className="toast" role="status">{msg}</div>}
+        {toast}
       </div>
     );
   }
@@ -115,7 +109,7 @@ export default function App() {
   return (
     <div className="app">
       {signedOut && localCount! > 0 && !hideNav && !loc.pathname.startsWith('/cai-dat') && <SignedOutBar />}
-      <Routes>
+      <Routes location={loc}>
         <Route path="/" element={<Collection />} />
         <Route path="/may/:id" element={<Detail />} />
         <Route path="/may/:id/sua" element={<Edit />} />
@@ -137,7 +131,7 @@ export default function App() {
       </Routes>
       <PriceProgress raised={!hideNav} />
       {!hideNav && <BottomNav />}
-      {msg && <div className="toast" role="status">{msg}</div>}
+      {toast}
     </div>
   );
 }

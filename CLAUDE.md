@@ -33,6 +33,7 @@ PWA quản lý bộ sưu tập máy ảnh film của Lâm. Production: https://k
 - Thứ tự gộp thư viện (`src/lib/catalog.ts`): file build → mẫu AI (`applyAi`, chỉ thêm mẫu chưa có hoặc điền cho `metadata_only`) → đóng góp trên máy. Số liệu có người kiểm tra luôn thắng AI. App tự tra khi thêm máy lạ (`src/lib/modelCheck.ts`, `ModelCheck.tsx`), chỉ khi đã đăng nhập, không bao giờ chặn việc lưu máy.
 - Thư viện mẫu máy: `data/*.json` → `scripts/build-catalog.mjs` sinh `src/generated/catalog.json` (chạy tự động trước `dev`/`build`). Ảnh mẫu chỉ nhận file Wikimedia Commons.
 - Tách nền ảnh (ảnh chia sẻ): chạy trên máy người dùng bằng onnxruntime-web (wasm) trong Web Worker (`src/workers/cutout.worker.ts`, `src/lib/cutout.ts`). Mô hình u2netp có sẵn; ISNet (~179 MB, `public/models/isnet/part-*.bin`) người dùng tự tải trong Cài đặt → lưu IndexedDB. WebGPU hiện lỗi trong worker, đừng bật lại khi chưa thử kỹ.
+- Chuyển động: điều khiển ở `src/lib/motion.ts` (chuyển trang bằng View Transitions, danh sách trượt chỗ, số chạy), phần nhìn ở cuối `src/styles.css`, bảng trượt trong `Sheet` (`ui.tsx`; lúc đóng có một bản sao `.leaving` trượt xuống ~0,2 giây). Ngắn (0,2–0,35 giây), không bắt chờ, tắt hết khi máy bật "Giảm chuyển động". Vuốt cạnh để lùi trên iPhone thì không chuyển động thêm (iOS đã tự trượt).
 - Ảnh chia sẻ vẽ bằng canvas ở `src/lib/shareCard.ts`; đo chữ bằng `actualBoundingBoxAscent` để dấu tiếng Việt không chồng dòng.
 
 ## Lệnh

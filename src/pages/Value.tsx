@@ -45,7 +45,7 @@ function Chart({ points }: { points: { date: number; total: number }[] }) {
         <text x={8} y={170}>{dfmt(t0)}</text>
         <text x={W} y={170} textAnchor="end">{dfmt(t1)}</text>
       </g>
-      <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+      <path className="draw-x" d={d} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
       {points.length <= 24 && points.slice(0, -1).map((p, i) => <circle key={i} cx={x(p.date)} cy={y(p.total)} r={3.5} fill="#0E0D0C" stroke="var(--accent)" strokeWidth={2} />)}
       <circle cx={x(last.date)} cy={y(last.total)} r={5} fill="var(--accent)" />
     </svg>

@@ -93,6 +93,7 @@ test('bàn phím iPhone mở: sheet chọn máy co lại nằm trên bàn phím,
   await page.getByLabel('Tìm máy trong kho').focus();
   await page.evaluate(() => (window as unknown as { __kb: (h: number, top: number) => void }).__kb(330, 120));
   await page.getByLabel('Tìm máy trong kho').fill('om');
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // đợi sheet trượt lên xong rồi mới đo
   const sheet = await dialog.boundingBox();
   const head = await dialog.locator('.sheet-head').boundingBox();
   const search = await page.getByLabel('Tìm máy trong kho').boundingBox();

@@ -14,7 +14,8 @@ export function ModelPicker({ brand, model, ownBrands, onChange }: {
   ownBrands: string[];
   onChange: (brand: string, model: string) => void;
 }) {
-  useCatalogVersion();
+  // Mở danh sách trước khi thư viện tải xong, hoặc thư viện vừa có mẫu mới: phải tìm lại
+  const version = useCatalogVersion();
   const [open, setOpen] = useState<'brand' | 'model' | null>(null);
   const [q, setQ] = useState('');
   const [media, setMedia] = useState<Media>('all');
@@ -30,12 +31,16 @@ export function ModelPicker({ brand, model, ownBrands, onChange }: {
   const pickModel = (m: CatalogModel) => { onChange(m.brand, m.model); close(); };
   const useTypedModel = (name: string) => { onChange(brand, name.trim()); close(); };
 
-  const brandHits = useMemo(() => (open === 'brand' ? searchBrands(q) : []), [open, q]);
-  const own = useMemo(() => [...new Set(ownBrands.map((b) => canonicalBrand(b) ?? b))].sort(), [ownBrands]);
-  const modelHits = useMemo(() => (open === 'model' ? searchModels(brand, q, media) : []), [open, brand, q, media]);
+  const brandHits = useMemo(() => (open === 'brand' ? searchBrands(q) : []), [open, q, version]);
+  const own = useMemo(() => [...new Set(ownBrands.map((b) => canonicalBrand(b) ?? b))].sort(), [ownBrands, version]);
+  const modelHits = useMemo(() => (open === 'model' ? searchModels(brand, q, media) : []), [open, brand, q, media, version]);
   const exactBrand = brandHits.some((b) => squash(b.brand) === squash(q));
   const exactModel = modelHits.some((m) => squash(m.model) === squash(q) || squash(`${m.brand} ${m.model}`) === squash(q));
   const libBrand = canonicalBrand(brand) === brand;
+  // Không mẫu nào chứa chữ đã gõ, chỉ còn mẫu tên na ná: nhiều khả năng gõ sai
+  const has = (names: string[]) => names.some((n) => squash(n).includes(squash(q)));
+  const nearModels = !!squash(q) && modelHits.length > 0 && !modelHits.some((m) => has([m.model, `${m.brand} ${m.model}`, ...(m.aliases ?? [])]));
+  const nearBrands = !!squash(q) && brandHits.length > 0 && !brandHits.some((b) => has([b.brand]));
 
   return (
     <>
@@ -61,6 +66,7 @@ export function ModelPicker({ brand, model, ownBrands, onChange }: {
             <div className="h-mono pick-head">{tx("TẤT CẢ HÃNG")}</div>
           </>
         )}
+        {nearBrands && <p className="muted" style={{ fontSize: 13 }}>{tx("Không có tên nào đúng như vậy. Ý bạn là:")}</p>}
         {brandHits.length > 0 && (
           <div className="rows pick-list" role="listbox" aria-label={tx("Danh sách hãng")}>
             {brandHits.map((b) => <BrandRow key={b.brand} brand={b.brand} count={b.count} active={b.brand === brand} onPick={pickBrand} />)}
@@ -77,6 +83,7 @@ export function ModelPicker({ brand, model, ownBrands, onChange }: {
         <input className="input" type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={brand ? tx("Tìm trong {0}", brand) : tx("Tìm tên máy, ví dụ Olympus XA")} aria-label={tx("Tìm mẫu")} />
         <Segmented<Media> value={media} onChange={setMedia} label={tx("Loại")} options={[{ value: 'all', label: tx("Tất cả") }, { value: 'film', label: 'Film' }, { value: 'digital', label: tx("Máy số") }]} />
         {brand && !libBrand && !q.trim() && <p className="muted" style={{ fontSize: 13 }}>{tx("Thư viện chưa có máy của hãng “")}{brand}{tx("”. Gõ tên mẫu để dùng tên tự nhập.")}</p>}
+        {nearModels && <p className="muted" style={{ fontSize: 13 }}>{tx("Không có tên nào đúng như vậy. Ý bạn là:")}</p>}
         {modelHits.length > 0 ? (
           <div className="rows pick-list" role="listbox" aria-label={tx("Danh sách mẫu")}>
             {modelHits.map((m) => (
@@ -92,7 +99,7 @@ export function ModelPicker({ brand, model, ownBrands, onChange }: {
         ) : (q.trim() || libBrand) && <p className="muted" style={{ fontSize: 13 }}>{tx("Không tìm thấy mẫu nào khớp.")}</p>}
         {q.trim() && !exactModel && (
           <button type="button" className="pick-free" onClick={() => useTypedModel(q)}>
-            {tx("Dùng tên “")}{q.trim()}{tx("” · chưa có trong thư viện, bổ sung sau cũng được")}</button>
+            {tx("Dùng tên “")}{q.trim()}{tx("” · chưa có trong thư viện")}</button>
         )}
         {modelHits.length >= 120 && <p className="muted" style={{ fontSize: 12, textAlign: 'center' }}>{tx("Gõ thêm để lọc — đang hiện 120 mẫu đầu")}</p>}
       </Sheet>

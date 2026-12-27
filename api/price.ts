@@ -18,6 +18,7 @@
  *   ANTHROPIC_API_KEY — tùy chọn; bật dự phòng bằng Claude (tốn tiền nên chỉ chạy cho người có PRICE_TOKEN)
  *   CLAUDE_MODEL      — tùy chọn, mặc định claude-sonnet-5-5
  */
+import { getEbayToken, titleMatches } from './_ebay.js';
 import { DAY, giveBack, identify, modelSlug, outOfQuota, quotaOf, readShared, takeOne, writeShared } from './_guard.js';
 
 interface PriceBody {
@@ -50,55 +51,9 @@ const round = (v: number) => Math.round(v * 100) / 100;
 
 /* ---------------- eBay ---------------- */
 
-let ebayToken: { value: string; exp: number } | null = null;
-
-async function getEbayToken(id: string, secret: string) {
-  if (ebayToken && ebayToken.exp > Date.now() + 60_000) return ebayToken.value;
-  const r = await fetch('https://api.ebay.com/identity/v1/oauth2/token', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      authorization: 'Basic ' + Buffer.from(`${id}:${secret}`).toString('base64')
-    },
-    body: 'grant_type=client_credentials&scope=' + encodeURIComponent('https://api.ebay.com/oauth/api_scope')
-  });
-  const d = await r.json();
-  if (!r.ok || !d.access_token) throw new Error(`eBay từ chối khóa (${d.error_description ?? d.error ?? r.status})`);
-  ebayToken = { value: d.access_token, exp: Date.now() + (d.expires_in ?? 7200) * 1000 };
-  return ebayToken.value;
-}
-
 // Tin rao không phải một chiếc máy hoàn chỉnh, chạy tốt
 const JUNK = /\b(for parts|parts only|not working|untested|as[- ]is|broken|repair|junk|defect|faulty|lot of|bundle of|\d+\s*cameras|lens only|body cap|case only|strap|manual only|instruction|battery|charger|flash only|lens cap|hood|filter|box only|empty box|replica|toy|keychain|cover|grip|adapter|shell|housing|door|parts)\b/i;
 const ACCESSORY_CATEGORY = /(lens|flash|accessor|battery|charger|bag|case|strap|manual|filter|part)/i;
-
-function tokens(s: string) {
-  return s.toLowerCase().replace(/[^a-z0-9µμ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
-}
-
-/** Tiêu đề phải chứa đủ các "từ khóa" của tên mẫu, và không mang hậu tố biến thể khác (vd "OM-2N" ≠ "OM-2 SP") */
-export function titleMatches(title: string, brand: string, model: string) {
-  const T = tokens(title);
-  const N = tokens(model);
-  if (!N.length) return false;
-  const okBrand = tokens(brand).every((w) => T.includes(w));
-  if (!okBrand) return false;
-  // 1) Các từ của tên mẫu đứng liền nhau, nguyên từ: "electro 35 gx"
-  for (let i = 0; i + N.length <= T.length; i++) {
-    if (N.every((w, j) => T[i + j] === w)) return true;
-  }
-  // 2) Viết dính / tách khác nhau: "om2n" ~ "om 2n", "pc35af" ~ "pc 35 af"
-  const joined = N.join('');
-  for (let i = 0; i < T.length; i++) {
-    let s = '';
-    for (let j = i; j < Math.min(T.length, i + 4); j++) {
-      s += T[j];
-      if (s === joined) return true;
-      if (s.length >= joined.length) break;
-    }
-  }
-  return false;
-}
 
 async function fromEbay(b: PriceBody, id: string, secret: string): Promise<Result | null> {
   const token = await getEbayToken(id, secret);

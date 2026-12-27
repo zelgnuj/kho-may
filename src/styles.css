@@ -128,6 +128,9 @@ h1, h2, h3, p { margin: 0; }
 .rows > * { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 14px; border-bottom: 1px solid var(--line); color: var(--text); font-size: 14px; min-height: 48px; }
 .rows > *:last-child { border-bottom: 0; }
 .dashed { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 14px; border: 1px dashed var(--line-strong); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.model-check { flex-direction: column; align-items: flex-start; }
+.model-check-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pill-btn.accent { border-color: var(--accent); color: var(--accent); }
 .link-btn { height: 36px; padding: 0 4px; border: 0; background: transparent; font-size: 13px; color: var(--accent); }
 .text-link { text-decoration: underline; text-underline-offset: 3px; }
 .text-link.muted { color: var(--muted); }

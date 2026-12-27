@@ -51,8 +51,10 @@ const str = (v: number | undefined | null) => (v == null ? '' : String(v));
  * Bảng đóng góp: sửa thông số một mẫu có sẵn, hoặc thêm mẫu mới vào thư viện.
  * Chỉ những ô bạn thay đổi mới được ghi vào đóng góp.
  */
-export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }: { model: CatalogModel | null; brand: string; modelName: string; onClose: () => void; autoLookup?: boolean }) {
+export function ContributeSheet({ model: current, brand, modelName, onClose, autoLookup }: { model: CatalogModel | null; brand: string; modelName: string; onClose: () => void; autoLookup?: boolean }) {
   const settings = useSettings();
+  // Tra AI xong thì thư viện có thêm mẫu này ngay: giữ bản lúc mở bảng để các ô đang sửa không bị tính lại
+  const [model] = useState(current);
   const isAdd = !model;
   const l = model ? mainLens(model) : null;
   const rowMap = Object.fromEntries(model ? specRows(model) : []);
@@ -102,7 +104,7 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
     setAi({ state: 'busy', filled: new Set() });
     try {
       const r = await lookupSpecs(b, m, force);
-      if (!r.found) { setAi({ state: 'none', filled: new Set() }); return; }
+      if (!r.found || (r.match === 'typo' && !r.kept)) { setAi({ state: 'none', r, filled: new Set() }); return; }
       const v = (x: number | null | undefined) => (x == null ? '' : String(x));
       const got: Partial<Record<keyof typeof init, string>> = {
         year: v(r.year), month: v(r.month), kind: r.kind ?? '', format: r.film_format ?? '',
@@ -223,8 +225,9 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
     const r = await submitContribution(c);
     setBusy(false);
     if (r.state === 'synced') { toast(tx("Đã gửi đóng góp — thư viện sẽ cập nhật sau ~1 phút")); onClose(); return; }
+    if (!r.error) { toast(tx("Đã lưu trên máy này")); onClose(); return; }
     // Chưa gửi được: giữ bảng mở và hiện rõ lý do (toast biến mất quá nhanh để đọc)
-    setSaveErr(r.error ?? '');
+    setSaveErr(r.error);
   };
 
   const input = (label: string, k: keyof typeof init, ph = '', mono = false, mode: 'text' | 'decimal' = 'text') => (
@@ -237,10 +240,10 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
       {isAdd && <div className="form-grid">{input(tx("Hãng"), 'brand', 'Olympus')}{input(tx("Tên mẫu"), 'model', 'Trip 35')}</div>}
       <div className="ai-panel" aria-live="polite">
         {ai.state === 'busy' ? (
-          <span className="ai-status"><span className="spinner" aria-hidden="true" />{tx("Đang tra web… (khoảng 10–30 giây)")}</span>
+          <span className="ai-status"><span className="spinner" aria-hidden="true" />{tx("Đang tìm thông số… (khoảng 10–30 giây)")}</span>
         ) : (
           <button type="button" className="btn secondary" onClick={() => runLookup(ai.state === 'done')}>
-            {ai.state === 'done' ? tx("Tra lại trên web") : tx("✦ Tìm thông số trên web (AI)")}
+            {ai.state === 'done' ? tx("Tìm lại") : tx("✦ Tìm thông số bằng AI")}
           </button>
         )}
         {ai.state === 'done' && ai.r && (
@@ -250,14 +253,15 @@ export function ContributeSheet({ model, brand, modelName, onClose, autoLookup }
               {' · '}{ai.r.confidence === 'high' ? tx("độ tin cậy cao") : ai.r.confidence === 'medium' ? tx("độ tin cậy vừa") : tx("độ tin cậy thấp")}
             </span>
             {ai.r.grounded === false
-              ? <span className="warn" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("Lần này Gemini không tra được web (gói miễn phí bị giới hạn), số liệu là theo hiểu biết sẵn của AI. Xem lại các ô viền cam trước khi lưu.")}</span>
+              ? <span className="warn" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("Không có trang nào để đối chiếu, số liệu là theo trí nhớ của AI. Xem lại các ô viền cam trước khi lưu.")}</span>
               : <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>{tx("AI có thể sai. Đối chiếu với nguồn trước khi lưu.")}</span>}
             {!!ai.r.sources?.length && (
               <span className="ai-sources">{ai.r.sources.map((x, i) => <a key={x.url + i} href={x.url} target="_blank" rel="noreferrer">{x.name}</a>)}</span>
             )}
           </>
         )}
-        {ai.state === 'none' && <span className="ai-status">{tx("Không tìm thấy thông số đáng tin cho mẫu này. Thử viết đúng tên hơn, hoặc tự nhập kèm nguồn.")}</span>}
+        {ai.state === 'none' && ai.r?.match === 'typo' && <span className="ai-status">{tx("Tên này có vẻ gõ sai, đúng ra là {0}. Sửa lại tên rồi tìm lần nữa.", `${ai.r.brand} ${ai.r.model}`)}</span>}
+        {ai.state === 'none' && ai.r?.match !== 'typo' && <span className="ai-status">{tx("Không tìm thấy thông số đáng tin cho mẫu này. Thử viết đúng tên hơn, hoặc tự nhập kèm nguồn.")}</span>}
         {ai.state === 'error' && <span className="ai-status down">{ai.msg}</span>}
       </div>
       <div className="form-grid">{input(tx("Năm ra mắt"), 'year', '1994', true, 'decimal')}{input(tx("Tháng"), 'month', '9', true, 'decimal')}</div>

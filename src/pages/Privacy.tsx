@@ -3,7 +3,7 @@ import { SubPage } from '../components/SubPage';
 import { locale, tx } from '../lib/i18n';
 
 /** Đổi chỗ app lưu hoặc gửi dữ liệu thì sửa trang này và ngày ở đây */
-const UPDATED = new Date(2026, 11, 27);
+const UPDATED = new Date(2026, 11, 28);
 const CONTACT = 'https://github.com/zelgnuj/kho-may/issues';
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -28,7 +28,7 @@ export default function Privacy({ inSettings }: { inSettings?: boolean }) {
       <Part title={tx("APP GỬI GÌ RA NGOÀI")}>
         <ul>
           <li>{tx("Tra giá: hãng và tên mẫu máy gửi tới CompSniper hoặc eBay.")}</li>
-          <li>{tx("Tra thông số bằng AI: hãng và tên mẫu máy gửi tới Google.")}</li>
+          <li>{tx("Thông số máy: khi bạn đã đăng nhập và thêm một mẫu thư viện chưa có thông số, app tự gửi hãng và tên mẫu tới Google (Gemini), Wikipedia, Camera-wiki và eBay để kiểm tra tên và tìm thông số. Máy có thật thì được lưu vào thư viện chung, công khai trên GitHub, không kèm tên hay tài khoản của bạn.")}</li>
           <li>{tx("Ảnh mẫu: tên mẫu máy gửi tới Wikimedia và Openverse. Ảnh tải thẳng từ trang chứa ảnh nên trang đó thấy địa chỉ IP của bạn.")}</li>
           <li>{tx("Tỷ giá: lấy từ open.er-api.com, trang này cũng thấy địa chỉ IP của bạn.")}</li>
           <li>{tx("Đóng góp thư viện: thông số, nguồn và tên hiển thị bạn gửi được công khai trên GitHub.")}</li>

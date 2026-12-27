@@ -5,6 +5,9 @@ import { addPhotos, addPrice, blankCamera, db, deletePhoto, ensureCover, patchCa
 import { CONDITIONS, FORMATS, TYPE_LABEL, normalizeMoneyInput, parseMoney } from '../lib/format';
 import { defaultLensKind, findModel, guessLens, guessType, useCatalogVersion } from '../lib/catalog';
 import { ModelPicker } from '../components/ModelPicker';
+import { ModelCheck } from '../components/ModelCheck';
+import { specRows } from '../lib/specs';
+import { useSync } from '../lib/sync';
 import { takeHeldPhotos } from '../lib/quickPhotos';
 import { LensSpecFields } from '../components/LensSpecFields';
 import { compressImage, useObjectURL } from '../lib/images';
@@ -106,6 +109,10 @@ export default function Edit() {
 
   useCatalogVersion();
   const matched = findModel(c.brand, c.model);
+  const complete = !!matched && specRows(matched).length > 1;
+  // Tự kiểm tra tên và tìm thông số khi nhập máy mới hoặc đổi tên máy (API cần đăng nhập)
+  const signedIn = !!useSync().session;
+  const renamed = !opened.current || opened.current.brand !== c.brand || opened.current.model !== c.model;
 
   const priceValue = parseMoney(price);
   const canSave = c.brand.trim() && c.model.trim();
@@ -175,15 +182,19 @@ export default function Edit() {
       <section className="section px" aria-label={tx("Thông tin máy")} style={{ gap: 14 }}>
         <h2 className="h-mono">{tx("THÔNG TIN MÁY")}</h2>
         <ModelPicker brand={c.brand} model={c.model} ownBrands={brands ?? []} onChange={(brand, model) => setC((prev) => ({ ...prev, brand, model }))} />
-        {matched ? (
+        {matched && (
           <div className="dashed" style={{ borderStyle: 'solid', borderColor: 'var(--line)', fontSize: 13 }}>
-            <span>{tx("Có trong thư viện:")}{' '}<b>{matched.brand} {matched.model}</b>{matched.release?.year ? ` · ${matched.release.year}` : ''} {' '}{tx("— loại máy, ống kính và bảng thông số được điền sẵn.")}</span>
+            <span>{tx("Có trong thư viện:")}{' '}<b>{matched.brand} {matched.model}</b>{matched.release?.year ? ` · ${matched.release.year}` : ''}{complete && <> {tx("— loại máy, ống kính và bảng thông số được điền sẵn.")}</>}</span>
           </div>
-        ) : c.brand && c.model ? (
+        )}
+        {!complete && c.brand && c.model && (signedIn ? (
+          <ModelCheck brand={c.brand} model={c.model} auto={renamed} idle={matched ? tx("Thư viện mới có tên mẫu này, chưa có thông số.") : tx("Mẫu này chưa có trong thư viện.")}
+            onRename={(brand, model) => setC((prev) => ({ ...prev, brand, model }))} />
+        ) : !matched && (
           <div className="dashed" style={{ fontSize: 13 }}>
             <span className="muted">{tx("Chưa có trong thư viện — lưu máy xong, bạn có thể bổ sung thông số ở trang chi tiết.")}</span>
           </div>
-        ) : null}
+        ))}
         <fieldset style={{ margin: 0, padding: 0, border: 0 }}>
           <legend className="field" style={{ padding: '0 0 8px', display: 'block' }}>{tx("Loại máy")}{' '}{guess.type && !typeTouched && c.type === guess.type && <span style={{ color: 'var(--accent)' }}> {' '}{tx("· tự nhận dạng")}</span>}</legend>
           <div className="toggles">

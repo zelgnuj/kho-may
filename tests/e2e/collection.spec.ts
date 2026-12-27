@@ -158,7 +158,7 @@ test('thêm mẫu vào thư viện: chọn được Half-frame và máy số', a
   await page.getByRole('button', { name: 'Lưu máy' }).click();
   await page.waitForURL(/\/may\//);
 
-  await page.getByRole('button', { name: /vào thư viện/ }).click();
+  await page.getByRole('button', { name: 'Tự nhập thông số' }).click();
   const kind = page.getByLabel('Loại máy');
   const options = await kind.locator('option').allTextContents();
   expect(options).toEqual(expect.arrayContaining(['Half-frame', 'DSLR', 'Mirrorless', 'Compact số']));
@@ -234,13 +234,13 @@ test('giá mua: gõ số nguyên, tự chèn dấu nghìn, nút 000, đổi ti�
   await expect(price).toHaveValue('120.5');
 });
 
-test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn ảnh mẫu từ Commons rồi lưu đóng góp', async ({ page }) => {
+test('bảng nhập thông số: AI điền sẵn, chọn ảnh mẫu từ Commons rồi lưu đóng góp', async ({ page }) => {
   let specCalls = 0;
   await page.route('**/api/specs', (r) => {
     specCalls++;
     expect(r.request().postDataJSON()).toEqual({ brand: 'Fujifilm', model: 'Cardia Mini Tiara Thử' });
     return r.fulfill({ json: {
-      found: true, brand: 'Fujifilm', model: 'Cardia Mini Tiara Thử', aliases: ['Fujifilm Tiara'], year: 1994, month: null, kind: 'compact', film_format: '135',
+      found: true, match: 'exact', verified: true, grounded: true, brand: 'Fujifilm', model: 'Cardia Mini Tiara Thử', aliases: ['Fujifilm Tiara'], year: 1994, month: null, kind: 'compact', film_format: '135',
       lens_kind: 'built_in', mount: null, focal_min_mm: 28, focal_max_mm: 28, aperture_wide: 3.5, aperture_tele: 3.5, elements: 4, groups: 4,
       shutter_slowest: '1/4', shutter_fastest: '1/450', iso_min: 50, iso_max: 1600, focus_vi: 'Lấy nét tự động', exposure_vi: 'Tự động', battery_vi: '1 × CR2',
       width_mm: 112, height_mm: 60, depth_mm: 32, weight_g: 160, note_vi: 'Thân titan', confidence: 'high',
@@ -266,8 +266,9 @@ test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn 
   await page.getByRole('button', { name: 'Lưu máy' }).click();
   await page.waitForURL(/\/may\//);
 
-  await page.getByRole('button', { name: /Tìm thông số & thêm vào thư viện/ }).click();
-  // tự tra ngay khi mở, điền sẵn và tô viền những ô AI điền
+  await page.getByRole('button', { name: 'Tự nhập thông số' }).click();
+  await page.getByRole('button', { name: 'Tìm thông số bằng AI' }).click();
+  // điền sẵn và tô viền những ô AI điền
   await expect(page.locator('.ai-panel')).toContainText('Đã điền sẵn');
   await expect(page.getByLabel('Năm ra mắt')).toHaveValue('1994');
   await expect(page.getByLabel('Tiêu cự (mm)')).toHaveValue('28');
@@ -293,8 +294,8 @@ test('máy chưa có thông số: tự tra web bằng AI, điền sẵn, chọn 
   expect(specCalls).toBe(1);
 });
 
-test('Gemini không tra được web: vẫn điền sẵn nhưng cảnh báo, không tự ghi nguồn', async ({ page }) => {
-  await page.route('**/api/specs', (r) => r.fulfill({ json: { found: true, brand: 'Pentax', model: 'Espio Mini', year: 1994, kind: 'compact', confidence: 'low', grounded: false, sources: [] } }));
+test('AI trả lời theo trí nhớ, chưa chắc máy có thật: không tự lưu, xem được số liệu kèm cảnh báo', async ({ page }) => {
+  await page.route('**/api/specs', (r) => r.fulfill({ json: { found: true, match: 'exact', verified: false, brand: 'Pentax', model: 'Espio Mini Thử', year: 1994, kind: 'compact', confidence: 'low', grounded: false, sources: [] } }));
   await page.goto('/them');
   await page.getByRole('button', { name: /Chọn hãng/ }).click();
   await page.getByLabel('Tìm hãng').fill('pentax');
@@ -303,14 +304,17 @@ test('Gemini không tra được web: vẫn điền sẵn nhưng cảnh báo, kh
   await page.locator('.pick-free').click();
   await page.getByRole('button', { name: 'Lưu máy' }).click();
   await page.waitForURL(/\/may\//);
-  await page.getByRole('button', { name: /Tìm thông số & thêm vào thư viện/ }).click();
+  await page.getByRole('button', { name: 'Tìm thông số' }).click();
+  await expect(page.locator('.model-check')).toContainText('Chưa tìm được trang nào nói về “Pentax Espio Mini Thử”');
+  await page.getByRole('button', { name: 'Xem thông số AI đoán' }).click();
   await expect(page.getByLabel('Năm ra mắt')).toHaveValue('1994');
-  await expect(page.locator('.ai-panel')).toContainText('không tra được web');
+  await expect(page.locator('.ai-panel')).toContainText('theo trí nhớ của AI');
   await expect(page.getByLabel('Tên nguồn')).toHaveValue('Kiến thức chung');
   await expect(page.getByLabel(/Bạn sửa gì/)).toHaveValue('');
-  // chưa có mã đóng góp: lưu trên máy, bảng giữ mở và nói rõ lý do
+  // không có mã đóng góp: lưu trên máy này là xong, không báo lỗi
   await page.getByRole('button', { name: 'Lưu đóng góp' }).click();
-  await expect(page.locator('.save-err')).toContainText('Chưa nhập mã đóng góp trong Cài đặt');
+  await expect(page.locator('.toast')).toContainText('Đã lưu trên máy này');
+  await expect(page.locator('.spec-rows')).toContainText('1994');
   await expect.poll(async () => {
     const rows = await idb<{ key: string; value: { c: { source: { name?: string }; note?: string } }[] }>(page, 'settings');
     const c = rows.find((r) => r.key === 'catalogContrib')?.value?.[0]?.c;
@@ -330,7 +334,7 @@ test('ảnh mẫu từ Flickr (Openverse): chọn được, lưu thành sample_i
   await page.locator('.pick-free').click();
   await page.getByRole('button', { name: 'Lưu máy' }).click();
   await page.waitForURL(/\/may\//);
-  await page.getByRole('button', { name: /Tìm thông số & thêm vào thư viện/ }).click();
+  await page.getByRole('button', { name: 'Tự nhập thông số' }).click();
   await page.getByRole('button', { name: /Tìm ảnh mẫu/ }).click();
   await page.getByRole('option', { name: 'Flickr: Cam' }).click();
   await expect(page.locator('.pic-file')).toContainText('Flickr · Cam');
@@ -340,6 +344,5 @@ test('ảnh mẫu từ Flickr (Openverse): chọn được, lưu thành sample_i
     return rows.find((r) => r.key === 'catalogContrib')?.value?.[0]?.c?.set?.sample_image ?? null;
   }).toEqual({ url: 'https://live.staticflickr.com/espio.jpg', page: 'https://flickr.com/p/9', artist: 'Cam', license: 'CC BY 2.0', provider: 'Flickr' });
   // ảnh mẫu hiện ngay ở trang máy, ghi công đúng nguồn
-  await page.getByLabel('Đóng').click();
   await expect(page.locator('.spec-card')).toContainText('Cam, CC BY 2.0 · Flickr');
 });

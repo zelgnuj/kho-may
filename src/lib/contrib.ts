@@ -1,5 +1,5 @@
 import { db, getSettings } from '../db';
-import { pendingContributions, refreshCatalog, squash } from './catalog';
+import { pendingContributions, refreshCatalog, squash, withAiPart } from './catalog';
 import type { Contribution } from './catalogTypes';
 import { tx } from './i18n';
 
@@ -37,11 +37,11 @@ export async function pingContrib(token: string) {
 
 /**
  * Lưu đóng góp: áp ngay vào thư viện trên máy, rồi gửi lên GitHub (nếu đã cấu hình).
- * Trả về 'synced' | 'local' (chưa gửi được, sẽ thử lại sau).
+ * Trả về 'synced' | 'local'. 'local' kèm error: gửi hỏng, sẽ thử lại sau. Không kèm: máy này không có mã đóng góp, chỉ lưu tại chỗ.
  */
 export async function submitContribution(c: Contribution): Promise<{ state: 'synced' | 'local'; error?: string }> {
   const list = await pendingContributions() as Pending[];
-  const item: Pending = { c };
+  const item: Pending = { c: withAiPart(c) };
   list.push(item);
   await savePending(list);
   return trySync(item);
@@ -49,7 +49,7 @@ export async function submitContribution(c: Contribution): Promise<{ state: 'syn
 
 async function trySync(item: Pending): Promise<{ state: 'synced' | 'local'; error?: string }> {
   const token = await contribToken();
-  if (!token) return { state: 'local', error: tx("Chưa nhập mã đóng góp trong Cài đặt") };
+  if (!token) return { state: 'local' };
   try {
     await post(token, { contribution: item.c });
     const list = await pendingContributions() as Pending[];
@@ -73,7 +73,8 @@ export async function syncPending() {
 
 export async function pendingStats() {
   const list = await pendingContributions() as Pending[];
-  return { waiting: list.filter((p) => !p.syncedAt).length, synced: list.filter((p) => p.syncedAt).length, items: list };
+  // không có mã đóng góp thì chẳng có gì để chờ gửi
+  return { waiting: await contribToken() ? list.filter((p) => !p.syncedAt).length : 0, synced: list.filter((p) => p.syncedAt).length, items: list };
 }
 
 export function exportPendingJSON(items: Pending[]) {

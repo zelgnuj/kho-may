@@ -1,11 +1,23 @@
 import { db } from '../db';
+import { rememberAi } from './catalog';
+import type { AiEntry } from './catalogTypes';
 import { fold } from './search';
 import { apiMessage, postApi } from './api';
 import { tx } from './i18n';
 
-/** Kết quả tra thông số từ /api/specs (Gemini + Google Search). Mọi số đều có thể null. */
+/** Kết quả từ /api/specs (Gemini đọc trang wiki về mẫu máy đó). Mọi số đều có thể null. */
 export interface SpecLookup {
   found: boolean;
+  /** exact: đúng tên · typo: tên gõ sai, brand/model là tên đúng · none: không tìm ra máy nào */
+  match?: 'exact' | 'typo' | 'none';
+  /** Có bằng chứng máy có thật (trang wiki, tin bán, hoặc thư viện đã có tên) */
+  verified?: boolean;
+  /** match = none: vài máy có thật tên gần giống */
+  suggestions?: { brand: string; model: string }[];
+  /** Mục máy chủ đã lưu vào thư viện chung */
+  entry?: AiEntry;
+  /** Người dùng đã chọn giữ tên mình gõ (chỉ lưu trên máy này) */
+  kept?: boolean;
   brand?: string; model?: string; aliases?: string[];
   year?: number | null; month?: number | null;
   kind?: string | null; film_format?: string | null;
@@ -18,20 +30,47 @@ export interface SpecLookup {
   width_mm?: number | null; height_mm?: number | null; depth_mm?: number | null; weight_g?: number | null;
   note_vi?: string | null;
   confidence?: 'high' | 'medium' | 'low';
-  /** false: Gemini trả lời theo hiểu biết sẵn, không tra web (gói miễn phí bị chặn tra Google) */
+  /** false: không có trang nào để đọc, AI trả lời theo hiểu biết sẵn */
   grounded?: boolean;
   sources?: { name: string; url: string }[];
 }
 
 const DAY = 86400000;
 
-/** Tra thông số một mẫu máy trên web. Lưu kết quả trên máy 30 ngày để mở lại không phải tra (và tốn lượt) lần nữa. */
-export async function lookupSpecs(brand: string, model: string, force = false): Promise<SpecLookup> {
-  const key = `specs:${fold(brand)}:${fold(model)}`;
+const cacheKey = (brand: string, model: string) => `specs:${fold(brand)}:${fold(model)}`;
+
+/** Kết quả đã giữ trên máy: 30 ngày nếu chắc máy có thật, 1 ngày nếu chưa */
+export async function cachedSpecs(brand: string, model: string): Promise<SpecLookup | null> {
+  const c = (await db.settings.get(cacheKey(brand, model)))?.value as { r: SpecLookup; at: number } | undefined;
+  // bản cũ của app chưa kiểm tra tên máy (không có match) thì tra lại
+  if (!c?.r.match) return null;
+  return Date.now() - c.at < (c.r.verified || c.r.kept ? 30 * DAY : DAY) ? c.r : null;
+}
+
+export async function keepTypedName(brand: string, model: string): Promise<SpecLookup | null> {
+  const r = await cachedSpecs(brand, model);
+  if (!r) return null;
+  const kept = { ...r, kept: true };
+  await db.settings.put({ key: cacheKey(brand, model), value: { r: kept, at: Date.now() } });
+  return kept;
+}
+
+const running = new Map<string, Promise<SpecLookup>>();
+
+/** Tra một mẫu máy; máy chủ lưu được vào thư viện thì máy này cũng có ngay. Đang tra rồi thì chờ chung lượt đó. */
+export function lookupSpecs(brand: string, model: string, force = false): Promise<SpecLookup> {
+  const key = cacheKey(brand, model);
+  const now = running.get(key);
+  if (now) return now;
+  const p = lookup(brand, model, force).finally(() => running.delete(key));
+  running.set(key, p);
+  return p;
+}
+
+async function lookup(brand: string, model: string, force: boolean): Promise<SpecLookup> {
   if (!force) {
-    const cached = (await db.settings.get(key))?.value as { r: SpecLookup; at: number } | undefined;
-    // Kết quả chưa tra web chỉ giữ 1 ngày, để hôm sau thử tra web lại
-    if (cached && Date.now() - cached.at < (cached.r.grounded === false ? DAY : 30 * DAY)) return cached.r;
+    const cached = await cachedSpecs(brand, model);
+    if (cached) return cached;
   }
   if (!navigator.onLine) throw new Error(tx("Đang không có mạng"));
   const s = await db.settings.get('priceToken');
@@ -39,10 +78,11 @@ export async function lookupSpecs(brand: string, model: string, force = false): 
   // force: người dùng bấm tra lại → bỏ qua cả kết quả máy chủ đang giữ chung
   const res = await postApi('/api/specs', { brand, model, ...(force ? { fresh: true } : {}) }, token).catch(() => null);
   if (!res) throw new Error(tx("Không kết nối được máy chủ"));
-  const d = res.data;
-  if (!res.ok) throw new Error(apiMessage(res.status, d));
-  await db.settings.put({ key, value: { r: d, at: Date.now() } });
-  return d as SpecLookup;
+  if (!res.ok) throw new Error(apiMessage(res.status, res.data));
+  const r = res.data as SpecLookup;
+  await db.settings.put({ key: cacheKey(brand, model), value: { r, at: Date.now() } });
+  if (r.entry) await rememberAi(r.entry);
+  return r;
 }
 
 export interface ImageCandidate { source: 'commons' | 'openverse'; file: string; thumb: string; url: string; page: string; artist: string; license: string; licenseUrl: string; provider: string; w: number; h: number }

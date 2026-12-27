@@ -1,16 +1,17 @@
 import { useSyncExternalStore } from 'react';
 import type { CamType, LensSpec } from '../db';
 import { db } from '../db';
-import { applyContributions } from '../../scripts/catalog-merge.mjs';
+import { applyAi, applyContributions, deepMerge } from '../../scripts/catalog-merge.mjs';
 import { commonsFileFrom } from './commons';
-import type { CatalogModel, Contribution, LensConfig } from './catalogTypes';
+import type { AiEntry, CatalogModel, Contribution, LensConfig } from './catalogTypes';
 
 /* ======================================================================
- * Thư viện mẫu máy: tải file thư viện (gộp sẵn khi build) + đóng góp đang chờ trên máy
+ * Thư viện mẫu máy: file thư viện (gộp sẵn khi build) + mẫu do AI tra + đóng góp đang chờ trên máy
  * ====================================================================== */
 
 let base: CatalogModel[] = [];
 let models: CatalogModel[] = [];
+let aiEntries: AiEntry[] = [];
 let index = new Map<string, CatalogModel>();
 let version = 0;
 let loading: Promise<void> | null = null;
@@ -19,7 +20,11 @@ const listeners = new Set<() => void>();
 export const squash = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9μ]/g, '');
 
 function rebuild(pending: Contribution[]) {
-  models = pending.length ? applyContributions(base, pending) : base;
+  // Người dùng tự thêm một mẫu thì bản của họ thay hẳn bản AI
+  const added = new Set(pending.filter((c) => c.action === 'add').map((c) => c.id));
+  const ai = aiEntries.filter((e) => !added.has(e.id));
+  models = ai.length ? applyAi(base, ai) : base;
+  if (pending.length) models = applyContributions(models, pending);
   index = new Map();
   for (const m of models) {
     index.set(squash(`${m.brand} ${m.model}`), m);
@@ -39,7 +44,54 @@ export async function pendingContributions(): Promise<{ c: Contribution; syncedA
   return (row?.value as { c: Contribution; syncedAt?: number }[] | undefined) ?? [];
 }
 
+/* ---------- Mẫu do AI tra ---------- */
+
+/** shared: bản tải từ kho chung · own: máy này vừa tra, kho chung chưa kịp có */
+interface AiStore { shared: AiEntry[]; own: AiEntry[]; at: number }
+const AI_KEY = 'aiLibrary';
+const readAi = async (): Promise<AiStore> => ((await db.settings.get(AI_KEY))?.value as AiStore | undefined) ?? { shared: [], own: [], at: 0 };
+
+const okAi = (e: AiEntry | null | undefined): e is AiEntry => !!e && typeof e.id === 'string' && !!e.set && typeof e.set === 'object'
+  && (e.action === 'edit' || (e.action === 'add' && typeof e.set.brand === 'string' && typeof e.set.model === 'string'))
+  && (!e.source?.url || /^https?:\/\//.test(e.source.url));
+
+/** Lưu ngay mẫu vừa tra được, để lần sau tìm là ra */
+export async function rememberAi(e: AiEntry) {
+  if (!okAi(e)) return;
+  await db.transaction('rw', db.settings, async () => {
+    const s = await readAi();
+    await db.settings.put({ key: AI_KEY, value: { ...s, own: [...s.own.filter((x) => x.id !== e.id), e] } });
+  });
+  await refreshCatalog();
+}
+
+/** Lấy những mẫu người khác đã tra. Lỗi mạng thì dùng bản đang có. */
+export async function syncAiLibrary() {
+  if (Date.now() - (await readAi()).at < 10 * 60000) return;
+  const r = await fetch('/api/library');
+  if (!r.ok) return;
+  const got = ((await r.json())?.models as AiEntry[] | undefined)?.filter(okAi);
+  if (!got) return;
+  const has = new Map(got.map((e) => [e.id, e]));
+  await db.transaction('rw', db.settings, async () => {
+    const s = await readAi();
+    const own = s.own.filter((e) => { const g = has.get(e.id); return !g || (g.thin && !e.thin); });
+    await db.settings.put({ key: AI_KEY, value: { shared: got, own, at: Date.now() } });
+  });
+  await refreshCatalog();
+}
+
+/** Người dùng sửa một mẫu do AI tra: đóng góp phải mang theo cả phần của AI, vì thư viện gốc chưa có phần đó */
+export function withAiPart(c: Contribution): Contribution {
+  const e = getModel(c.id)?.ai ? aiEntries.find((x) => x.id === c.id) : undefined;
+  return e ? { ...c, action: e.action, set: deepMerge<Partial<CatalogModel>>(e.set, c.set) } : c;
+}
+
 export async function refreshCatalog() {
+  const ai = await readAi();
+  const own = new Set(ai.own.map((e) => e.id));
+  aiEntries = [...ai.own, ...ai.shared.filter((e) => !own.has(e.id))];
+
   // Bỏ ảnh mẫu không phải file Commons (bản cũ của form từng nhận link ảnh bất kỳ)
   const pending = (await pendingContributions()).map((p) => {
     const f = p.c.set?.commons_file;
@@ -77,7 +129,7 @@ export function findModel(brand: string, model: string): CatalogModel | null {
   return index.get(squash(`${brand} ${model}`)) ?? index.get(squash(model)) ?? null;
 }
 
-const QUALITY_RANK: Record<string, number> = { community_reviewed: 0, manual_reviewed: 0, manufacturer_reviewed: 0, manufacturer_specs: 1, collection_reference: 2, manufacturer_history_partial: 2, metadata_only: 3 };
+const QUALITY_RANK: Record<string, number> = { community_reviewed: 0, manual_reviewed: 0, manufacturer_reviewed: 0, manufacturer_specs: 1, ai: 1, collection_reference: 2, manufacturer_history_partial: 2, metadata_only: 3 };
 
 /** Gợi ý khi đang gõ: ưu tiên mẫu có thông số */
 export function searchCatalog(q: string, limit = 5): CatalogModel[] {

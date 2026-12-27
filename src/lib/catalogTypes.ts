@@ -27,6 +27,8 @@ export interface CatalogModel {
   camera_type?: 'compact' | 'slr' | 'rangefinder' | 'tlr' | 'instant' | 'mirrorless' | string;
   wikidata?: string;
   quality?: string;
+  /** Mục này lấy từ kho AI tra (xem AiEntry), chưa có người sửa */
+  ai?: boolean;
   variant_of_id?: string;
   release?: { year?: number; month?: number; market?: string };
   discontinued_year?: number;
@@ -72,4 +74,16 @@ export interface Contribution {
   set: Partial<CatalogModel>;
   source?: SourceRef;
   note?: string;
+}
+
+/** Mẫu máy do AI tra, máy chủ tự lưu vào kho chung (api/_library.ts) */
+export interface AiEntry {
+  id: string;
+  action: 'edit' | 'add';
+  at: string;
+  ai: true;
+  /** Mới biết là máy có thật, chưa đủ thông số */
+  thin?: boolean;
+  set: Partial<CatalogModel>;
+  source?: SourceRef;
 }

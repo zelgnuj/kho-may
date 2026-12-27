@@ -5,7 +5,7 @@ import App from './App';
 import './fonts';
 import './styles.css';
 import { backfillLensSpecs, migrateFilmToRolls } from './db';
-import { guessLens, loadCatalog } from './lib/catalog';
+import { guessLens, loadCatalog, syncAiLibrary } from './lib/catalog';
 import { syncPending } from './lib/contrib';
 import { ensurePersistent } from './lib/backup';
 import { startSync, syncReady } from './lib/sync';
@@ -19,7 +19,7 @@ migrateFilmToRolls((st) => ({ iso: isoFromName(st), kind: findStock(st)?.kind })
 // Tải thư viện mẫu máy (file riêng, được lưu lại để dùng offline), rồi bổ sung thông số cho máy đã có
 loadCatalog()
   .then(() => backfillLensSpecs(guessLens))
-  .then(() => (navigator.onLine ? syncPending() : undefined))
+  .then(() => (navigator.onLine ? Promise.allSettled([syncAiLibrary(), syncPending()]) : undefined))
   .catch(() => {});
 
 // Tài khoản & đồng bộ (trang mở từ link email trong Safari thì không tự đồng bộ)

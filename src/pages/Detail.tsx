@@ -15,6 +15,8 @@ import { ContributeSheet } from '../components/ContributeSheet';
 import { FilmCard, FinishRollSheet, LoadFilmSheet } from '../components/Film';
 import { LoanLinks, LoanSection } from '../components/Loan';
 import { SpecCard } from '../components/SpecCard';
+import { ModelCheck } from '../components/ModelCheck';
+import { fillFromLibrary } from '../lib/modelCheck';
 import { LensSpecFields } from '../components/LensSpecFields';
 import { CameraArt } from '../components/CameraArt';
 import { DateInput, Money, MoneyInput, SampleImg, Segmented, Sheet, Sparkline } from '../components/ui';
@@ -53,7 +55,8 @@ export default function Detail() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [looking, setLooking] = useState(false);
   const [slide, setSlide] = useState(0);
-  const [contrib, setContrib] = useState(false);
+  /** 'ai': mở bảng nhập và điền sẵn kết quả AI */
+  const [contrib, setContrib] = useState<false | 'manual' | 'ai'>(false);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   useCatalogVersion();
   const entryEarly = cam ? findModel(cam.brand, cam.model) : null;
@@ -122,6 +125,12 @@ export default function Detail() {
   };
 
   const entry = findModel(cam.brand, cam.model);
+  const openContrib = (withAi: boolean) => setContrib(withAi ? 'ai' : 'manual');
+  const rename = async (brand: string, model: string) => {
+    await patchCamera(cam.id, { brand, model });
+    await fillFromLibrary();
+    toast(tx("Đã đổi tên thành {0} {1}", brand, model));
+  };
   const lensKind = cam.lens?.kind ?? defaultLensKind(cam.type);
   const lensTag = lensLabel(cam.lens);
 
@@ -309,13 +318,8 @@ export default function Detail() {
       <section className="section px" aria-label={tx("Thông số kỹ thuật")}>
         <h2 className="h2">{tx("Thông số kỹ thuật")}</h2>
         {entry
-          ? <SpecCard camera={cam} model={entry} onContribute={() => setContrib(true)} />
-          : (
-            <div className="dashed" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-              <span>{tx("Mẫu này chưa có trong thư viện.")}</span>
-              <button type="button" className="pill-btn" style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }} onClick={() => setContrib(true)}>{tx("✦ Tìm thông số & thêm vào thư viện")}</button>
-            </div>
-          )}
+          ? <SpecCard camera={cam} model={entry} onContribute={openContrib} onRename={rename} />
+          : <ModelCheck brand={cam.brand} model={cam.model} idle={tx("Mẫu này chưa có trong thư viện.")} onRename={rename} onManual={openContrib} />}
       </section>
 
       <section className="section px" aria-label={tx("Nhật ký")}>
@@ -369,7 +373,7 @@ export default function Detail() {
       {sheet === 'lensSpec' && <LensSpecSheet onClose={() => setSheet(null)} cam={cam} />}
       {sheet === 'profile' && <ProfileSheet onClose={() => setSheet(null)} cam={cam} />}
       <ShareSheet target={shareTarget} onClose={() => setShareTarget(null)} />
-      {contrib && <ContributeSheet model={entry} brand={cam.brand} modelName={cam.model} autoLookup={!entry || specRows(entry).length <= 1} onClose={() => setContrib(false)} />}
+      {contrib && <ContributeSheet model={entry} brand={cam.brand} modelName={cam.model} autoLookup={contrib === 'ai'} onClose={() => setContrib(false)} />}
     </div>
   );
 }

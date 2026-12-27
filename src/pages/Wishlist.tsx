@@ -12,6 +12,8 @@ import { toast } from '../lib/toast';
 import { CameraArt } from '../components/CameraArt';
 import { ModelPicker } from '../components/ModelPicker';
 import { SpecCard } from '../components/SpecCard';
+import { useSync } from '../lib/sync';
+import { ModelCheck } from '../components/ModelCheck';
 import { ContributeSheet } from '../components/ContributeSheet';
 import { SubPage } from '../components/SubPage';
 import { Money, MoneyInput, SampleImg, Segmented } from '../components/ui';
@@ -155,7 +157,7 @@ export function WishDetail() {
   useCatalogVersion();
   const [looking, setLooking] = useState(false);
   const [link, setLink] = useState('');
-  const [contrib, setContrib] = useState(false);
+  const [contrib, setContrib] = useState<false | 'manual' | 'ai'>(false);
   const model = w ? findModel(w.brand, w.model) : null;
   const img = useSampleImage(model);
 
@@ -167,6 +169,12 @@ export function WishDetail() {
   const m = marketOf(w, owned);
   const v = verdict(m?.value, w.targetPrice);
   const pseudo: Camera = { ...blankCamera(), id: w.id, brand: w.brand, model: w.model, type: w.type };
+
+  const openContrib = (withAi: boolean) => setContrib(withAi ? 'ai' : 'manual');
+  const rename = async (brand: string, name: string) => {
+    await patchWish(w.id, { brand, model: name, type: guessType(brand, name).type || w.type });
+    toast(tx("Đã đổi tên thành {0} {1}", brand, name));
+  };
 
   const lookup = async () => {
     const left = remainingQuota(s);
@@ -259,13 +267,13 @@ export function WishDetail() {
         </section>
       )}
 
-      {model && (
-        <section className="section px" aria-label={tx("Thông số kỹ thuật")}>
-          <h2 className="h-mono">{tx("THÔNG SỐ")}</h2>
-          <SpecCard camera={pseudo} model={model} onContribute={() => setContrib(true)} />
-        </section>
-      )}
-      {contrib && <ContributeSheet model={model} brand={w.brand} modelName={w.model} autoLookup={!model || specRows(model).length <= 1} onClose={() => setContrib(false)} />}
+      <section className="section px" aria-label={tx("Thông số kỹ thuật")}>
+        <h2 className="h-mono">{tx("THÔNG SỐ")}</h2>
+        {model
+          ? <SpecCard camera={pseudo} model={model} onContribute={openContrib} onRename={rename} />
+          : <ModelCheck brand={w.brand} model={w.model} idle={tx("Mẫu này chưa có trong thư viện.")} onRename={rename} onManual={openContrib} />}
+      </section>
+      {contrib && <ContributeSheet model={model} brand={w.brand} modelName={w.model} autoLookup={contrib === 'ai'} onClose={() => setContrib(false)} />}
 
       <section className="section px" style={{ gap: 10 }}>
         <button type="button" className="btn" onClick={() => nav(`/them?wish=${w.id}`)}>{tx("Đã mua được · thêm vào kho")}</button>
@@ -296,6 +304,8 @@ export function WishEdit() {
 
   const set = <K extends keyof WishItem>(k: K, v: WishItem[K]) => setW((p) => ({ ...p, [k]: v }));
   const matched = findModel(w.brand, w.model);
+  const signedIn = !!useSync().session;
+  const renamed = !opened.current || opened.current.brand !== w.brand || opened.current.model !== w.model;
   const ownedSame = cams.filter((c) => c.status === 'owned' && modelKey(c) === modelKey(w));
   const canSave = w.brand.trim() && w.model.trim();
 
@@ -317,11 +327,14 @@ export function WishEdit() {
       <section className="section px" style={{ gap: 14 }}>
         <ModelPicker brand={w.brand} model={w.model} ownBrands={brands ?? []}
           onChange={(brand, model) => setW((p) => ({ ...p, brand, model, type: guessType(brand, model).type }))} />
-        {matched && (
+        {matched && specRows(matched).length > 1 ? (
           <div className="dashed" style={{ borderStyle: 'solid', borderColor: 'var(--line)', fontSize: 13 }}>
             <span>{[matched.release?.year, TYPE_LABEL[guessType(w.brand, w.model).type], lensLabel(guessLens(w.brand, w.model, guessType(w.brand, w.model).type))].filter(Boolean).join(' · ')}</span>
           </div>
-        )}
+        ) : w.brand && w.model && signedIn ? (
+          <ModelCheck brand={w.brand} model={w.model} auto={renamed} idle={matched ? tx("Thư viện mới có tên mẫu này, chưa có thông số.") : tx("Mẫu này chưa có trong thư viện.")}
+            onRename={(brand, model) => setW((p) => ({ ...p, brand, model, type: guessType(brand, model).type }))} />
+        ) : null}
         {ownedSame.length > 0 && <p className="warn" style={{ fontSize: 13 }}>{tx("Bạn đã có {0} máy {1} {2} trong kho.", ownedSame.length, w.brand, w.model)}</p>}
 
         <div className="field">{tx("Mức độ muốn")}<Segmented<string> label={tx("Mức độ muốn")} value={String(w.priority)} onChange={(v) => set('priority', Number(v) as WishPriority)}

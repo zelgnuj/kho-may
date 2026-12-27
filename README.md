@@ -64,13 +64,23 @@ Sau khi thêm biến, Redeploy một lần.
 - Nhãn chất lượng: Đã đối chiếu · Trích tự động từ trang hãng · Thông tin một phần · Mới có tên mẫu.
 - Ảnh mẫu lấy qua `/api/image` từ Wikimedia Commons (file đóng góp → Wikidata → tìm theo tên khớp chính xác), luôn kèm tác giả và giấy phép.
 
+### Máy thư viện chưa có: AI tự tra và tự lưu
+
+Người đã đăng nhập thêm một mẫu lạ (hoặc mẫu mới có tên) → app gọi `/api/specs`, không chặn việc lưu máy:
+
+1. Tìm trang nói về đúng mẫu đó trên Camera-wiki và Wikipedia, đưa cho Gemini đọc để điền thông số. Không có trang thì xem eBay có từ 3 tin bán của ít nhất 2 người không.
+2. Tên gõ sai → hỏi "Có phải là …?". Không có máy nào như vậy → báo không tìm thấy, gợi ý máy gần giống có trong thư viện. Người dùng vẫn giữ được tên mình gõ.
+3. Máy có thật → lưu vào `catalog-ai.json` trên nhánh `thu-vien-ai` (cần `GITHUB_TOKEN`, `GITHUB_REPO` ở dưới). App của mọi người tải qua `/api/library` khi mở. Máy không có bằng chứng là có thật thì không lưu.
+
+Mục AI luôn xếp dưới số liệu của hãng và đóng góp của người. Muốn bỏ một mục sai: xoá dòng của nó trong file đó trên GitHub. Nhánh này không được gộp vào `main`, và không làm Vercel build lại.
+
 ### Đóng góp từ trong app
 
 Đóng góp được lưu ngay trên máy, rồi `/api/contribute` commit vào `data/catalog-contrib.json` trên GitHub → Vercel tự build lại.
 
 | Biến môi trường | Ý nghĩa |
 |---|---|
-| `GITHUB_TOKEN` | Fine-grained token, chỉ repo này, quyền Contents: Read and write |
+| `GITHUB_TOKEN` | Fine-grained token, chỉ repo này, quyền Contents: Read and write (dùng cho cả đóng góp và mẫu AI) |
 | `GITHUB_REPO` | `zelgnuj/kho-may` |
 | `CONTRIB_TOKEN` | Mã đóng góp tự đặt; nhập cùng mã trong Cài đặt → Thư viện mẫu máy |
 | `GITHUB_BRANCH` | Tùy chọn, mặc định `main` |
@@ -120,7 +130,7 @@ Trang `/quyen-rieng-tu` (`src/pages/Privacy.tsx`) mở được không cần đ�
 
 ## Kiểm thử
 
-- `npm test` — logic gộp đóng góp + kiểm tra toàn vẹn `data/` (chặn đóng góp lỗi)
+- `npm test` — tra giá và thông số với máy chủ giả, logic gộp đóng góp + kiểm tra toàn vẹn `data/` (chặn đóng góp lỗi)
 - `npm run build && npm run test:e2e` — Playwright trên khung iPhone: nhập CSV, chọn hãng/mẫu, sao lưu → khôi phục, lời nhắc, film, wishlist, và đồng bộ hai thiết bị với Supabase giả lập (`tests/e2e/fakeSupabase.ts`)
 - GitHub Actions (`.github/workflows/ci.yml`) chạy cả hai mỗi lần push
 

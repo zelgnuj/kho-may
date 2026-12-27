@@ -279,8 +279,10 @@ function LibraryPage() {
       <section className="section px" style={{ gap: 12 }} aria-label={tx("Thư viện mẫu máy")}>
         <div className="rows">
           <div><span>{tx("Số mẫu máy")}</span><span className="mono muted">{catalogSize().toLocaleString(locale)}</span></div>
-          <div><span>{tx("Đóng góp chờ gửi")}</span><span className={'mono ' + (stats.waiting ? 'warn' : 'muted')}>{stats.waiting}</span></div>
-          <div><span>{tx("Đã gửi gần đây")}</span><span className="mono muted">{stats.synced}</span></div>
+          {s.contribToken && <>
+            <div><span>{tx("Đóng góp chờ gửi")}</span><span className={'mono ' + (stats.waiting ? 'warn' : 'muted')}>{stats.waiting}</span></div>
+            <div><span>{tx("Đã gửi gần đây")}</span><span className="mono muted">{stats.synced}</span></div>
+          </>}
         </div>
         {stats.waiting > 0 && (
           <div style={{ display: 'flex', gap: 8 }}>
@@ -289,7 +291,7 @@ function LibraryPage() {
           </div>
         )}
         <p style={{ fontSize: 13, lineHeight: 1.55, color: 'var(--text-2)' }}>
-          {tx("Sửa hoặc thêm thông số ở trang chi tiết máy. Đóng góp được gửi lên GitHub và app tự cập nhật cho mọi thiết bị.")}</p>
+          {tx("Thêm một máy thư viện chưa có thì app tự tìm thông số và lưu vào thư viện chung cho mọi người. Thấy sai thì sửa ở trang chi tiết máy.")}</p>
       </section>
       <section className="section px" style={{ gap: 12 }}>
         <h2 className="h-mono">{tx("ĐÓNG GÓP")}</h2>

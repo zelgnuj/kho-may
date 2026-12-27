@@ -19,7 +19,8 @@ PWA quản lý bộ sưu tập máy ảnh film của Lâm. Production: https://k
   - `price.ts`: tra giá (CompSniper → eBay Browse API bằng app token → Claude dự phòng). Env: `COMPSNIPER_API_KEY`, `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `PRICE_TOKEN` (mã chủ dự án, không bị đếm lượt), `PRICE_LIMIT`.
   - `contribute.ts`: đóng góp mẫu máy vào thư viện (ghi lên GitHub, `GITHUB_BRANCH`). Có thể có commit từ xa chen vào → luôn `git pull --rebase` trước khi push.
   - `image.ts`: ảnh mẫu từ Wikimedia Commons (`?list=1` trả tối đa 8 ảnh ứng viên, chỉ giấy phép tự do, tên file phải chứa tên mẫu).
-  - `specs.ts`: tra thông số mẫu máy bằng Gemini + Google Search, trả đúng các ô của ContributeSheet kèm nguồn; app chỉ điền sẵn, người dùng duyệt rồi mới lưu đóng góp. Env: `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định gemini-3.5-flash-lite; model bị ngừng thì tự chuyển sang model Google gợi ý), `SPECS_LIMIT`, dùng chung `PRICE_TOKEN` nếu có.
+  - `specs.ts`: kiểm tra tên và tra thông số mẫu máy. Tìm trang trên camera-wiki/Wikipedia (`_refs.ts`) → Gemini đọc và điền → máy có thật (có trang nhắc đúng tên, hoặc nhiều người bán trên eBay, `_ebay.ts`) thì tự lưu vào kho chung (`_library.ts`); tên gõ sai trả `match: 'typo'`, không có thật trả `'none'` và không lưu. Đổi hình dạng kết quả → tăng số trong khoá `specs:v2:`. Env: `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định gemini-3.5-flash-lite; model bị ngừng thì tự chuyển sang model Google gợi ý), `GEMINI_SEARCH` (gói trả phí mới đặt), `SPECS_LIMIT`, dùng chung `PRICE_TOKEN`, `GITHUB_TOKEN`, `GITHUB_REPO`.
+  - `library.ts`: đọc kho mẫu do AI tra. Kho là `catalog-ai.json` trên **nhánh `thu-vien-ai`** (không ở `main`, để mỗi lần lưu không làm app build lại). Đừng xoá hay gộp nhánh đó vào `main`.
   - `keepalive.ts`: Vercel Cron mỗi ngày đọc 1 dòng Supabase để dự án free không bị tạm dừng.
 - App gửi dữ liệu tới một nơi mới (API ngoài, báo lỗi, thống kê) thì cập nhật trang quyền riêng tư `src/pages/Privacy.tsx`.
 - Client env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
@@ -29,6 +30,7 @@ PWA quản lý bộ sưu tập máy ảnh film của Lâm. Production: https://k
 - Chuỗi giao diện viết tiếng Việt trong `tx("…")`; bản tiếng Anh ở `src/i18n/en.ts`. Thêm/sửa chuỗi → thêm key vào `en.ts`. CI chạy `node scripts/i18n-extract.mjs` và fail nếu thiếu (`--missing` để liệt kê).
 - Tiền: lưu số nguyên VND (giá mua có thể kèm `purchaseCurrency`). Ô nhập tiền dùng `MoneyInput` (`src/components/ui.tsx`) + `parseMoney`, gõ số nguyên, không có quy ước "4,5 = 4,5 triệu".
 - Font tự host qua `@fontsource` (`src/fonts.ts`), không gọi Google Fonts.
+- Thứ tự gộp thư viện (`src/lib/catalog.ts`): file build → mẫu AI (`applyAi`, chỉ thêm mẫu chưa có hoặc điền cho `metadata_only`) → đóng góp trên máy. Số liệu có người kiểm tra luôn thắng AI. App tự tra khi thêm máy lạ (`src/lib/modelCheck.ts`, `ModelCheck.tsx`), chỉ khi đã đăng nhập, không bao giờ chặn việc lưu máy.
 - Thư viện mẫu máy: `data/*.json` → `scripts/build-catalog.mjs` sinh `src/generated/catalog.json` (chạy tự động trước `dev`/`build`). Ảnh mẫu chỉ nhận file Wikimedia Commons.
 - Tách nền ảnh (ảnh chia sẻ): chạy trên máy người dùng bằng onnxruntime-web (wasm) trong Web Worker (`src/workers/cutout.worker.ts`, `src/lib/cutout.ts`). Mô hình u2netp có sẵn; ISNet (~179 MB, `public/models/isnet/part-*.bin`) người dùng tự tải trong Cài đặt → lưu IndexedDB. WebGPU hiện lỗi trong worker, đừng bật lại khi chưa thử kỹ.
 - Ảnh chia sẻ vẽ bằng canvas ở `src/lib/shareCard.ts`; đo chữ bằng `actualBoundingBoxAscent` để dấu tiếng Việt không chồng dòng.

@@ -462,10 +462,10 @@ export const NETWORK_MSG = () => tx("Không kết nối được máy chủ đ�
 function authError(msg: string): Error {
   if (!msg || isNetworkError(msg)) return new Error(NETWORK_MSG());
   if (/invalid login credentials/i.test(msg)) return new Error(tx("Sai email hoặc mật khẩu"));
-  if (/email not confirmed/i.test(msg)) return new Error(tx("Email chưa được xác nhận — mở thư xác nhận Supabase gửi, bấm link, rồi đăng nhập lại"));
+  if (/email not confirmed/i.test(msg)) return new Error(tx("Email chưa được xác nhận. Mở thư Camera Cabinet gửi, bấm link, rồi đăng nhập lại. Không thấy thư thì xem mục Spam."));
   if (/already registered|already exists/i.test(msg)) return new Error(tx("Email này đã có tài khoản — chuyển sang Đăng nhập"));
   if (/password should be|at least 6/i.test(msg)) return new Error(tx("Mật khẩu cần ít nhất 6 ký tự"));
-  if (/not authorized/i.test(msg)) return new Error(tx("Máy chủ chưa gửi được thư tới email này (hiện chỉ gửi tới email của tài khoản Supabase quản lý app)"));
+  if (/not authorized|error sending/i.test(msg)) return new Error(tx("Chưa gửi được thư tới email này. Kiểm tra lại địa chỉ, hoặc thử lại sau ít phút."));
   if (/rate|seconds|too many/i.test(msg)) return new Error(tx("Thao tác hơi nhiều — đợi một chút rồi thử lại"));
   return new Error(msg);
 }

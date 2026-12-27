@@ -95,7 +95,8 @@ Cài đặt → Sao lưu tạo một file `.zip` gồm `backup.json` + thư mụ
 - Đăng nhập bằng email + mật khẩu ngay trong app (link/mã qua email không hợp với app ngoài màn hình chính iPhone, và Supabase chỉ cho sửa mẫu email khi có SMTP riêng). Email chỉ dùng để xác nhận tài khoản (`/xac-nhan`) và đặt lại mật khẩu (`/dat-lai-mat-khau`). Supabase → Authentication → URL Configuration: Site URL `https://kho-may.vercel.app`, Redirect URLs `https://kho-may.vercel.app/**`.
 - Xoá tài khoản (Cài đặt → Tài khoản → Xoá tài khoản, `deleteAccount` trong `src/lib/sync.ts`): gõ lại mật khẩu, app xoá tệp ảnh ở Storage rồi gọi hàm `delete_my_account` (`supabase/migrations/002_delete_account.sql`) xoá dòng `auth.users`, mọi `records` bị xoá theo. Hàm từ chối khi còn ảnh; máy chủ chưa cài hàm thì app báo và không xoá gì. Mặc định giữ bộ sưu tập trên máy và gỡ dấu tài khoản cũ, đăng nhập tài khoản mới thì được đưa lên.
 - Khoá `anon` nằm trong `src/lib/supabase.ts` (công khai theo thiết kế của Supabase; ghi đè được bằng `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`).
-- Máy chủ email mặc định của Supabase chỉ gửi tới email thành viên của project; mở cho người khác cần cấu hình SMTP riêng.
+- Thư xác nhận và đặt lại mật khẩu gửi qua một Gmail riêng của app (Supabase → Authentication → Emails → SMTP Settings: `smtp.gmail.com`, cổng 465, mật khẩu ứng dụng chỉ nằm trong Supabase). Đổi mật khẩu Gmail đó thì mật khẩu ứng dụng mất hiệu lực, phải tạo lại. Gmail giới hạn khoảng 500 thư/ngày, Supabase mặc định 30 thư/giờ; đông người thì mua tên miền và chuyển sang dịch vụ như Resend.
+- Mẫu thư ở `supabase/email/*.html` (dòng đầu ghi tiêu đề). Supabase không tự đọc các file này: sửa xong phải dán vào Authentication → Emails → Templates.
 
 ## Quyền riêng tư
 

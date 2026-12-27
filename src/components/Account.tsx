@@ -97,7 +97,7 @@ export function AuthForm() {
         const needConfirm = await signUp(mail, password);
         if (needConfirm) {
           setMode('in');
-          setInfo(tx("Đã gửi thư xác nhận tới {0}. Mở thư, bấm link xác nhận (mở trong Safari cũng được), rồi quay lại đây bấm Đăng nhập.", mail));
+          setInfo(tx("Đã gửi thư xác nhận tới {0}. Mở thư, bấm link xác nhận (mở trong Safari cũng được), rồi quay lại đây bấm Đăng nhập. Không thấy thư thì xem mục Spam.", mail));
         } else toast(tx("Đã tạo tài khoản · đang đồng bộ"));
       } else {
         await signIn(mail, password);
@@ -109,7 +109,7 @@ export function AuthForm() {
   const forgot = async () => {
     if (!okEmail) { setErr(tx("Nhập email trước, rồi bấm Quên mật khẩu")); return; }
     setBusy(true); setErr(''); setInfo('');
-    try { await sendReset(mail); setInfo(tx("Đã gửi link đặt lại mật khẩu tới {0}. Mở link, đặt mật khẩu mới, rồi quay lại app đăng nhập.", mail)); }
+    try { await sendReset(mail); setInfo(tx("Đã gửi link đặt lại mật khẩu tới {0}. Mở link, đặt mật khẩu mới, rồi quay lại app đăng nhập. Không thấy thư thì xem mục Spam.", mail)); }
     catch (x) { setErr(x instanceof Error ? (isNetworkError(x.message) ? NETWORK_MSG() : x.message) : tx("Không gửi được")); }
     finally { setBusy(false); }
   };

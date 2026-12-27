@@ -126,3 +126,24 @@ test('trang quyền riêng tư mở được khi chưa đăng nhập, từ màn 
   await page.getByRole('link', { name: 'Quyền riêng tư' }).click();
   await expect(page).toHaveURL(/\/cai-dat\/quyen-rieng-tu$/);
 });
+
+test('không gửi được thư xác nhận: báo rõ, không tạo tài khoản, gửi lại được', async ({ browser }) => {
+  const server = new FakeSupabase();
+  server.confirmEmail = true;
+  server.failMail = true;
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+  await server.attach(ctx);
+  const page = await ctx.newPage();
+  await mockApis(page);
+  await page.goto('/cai-dat/tai-khoan');
+  await page.getByRole('radio', { name: 'Tạo tài khoản' }).click();
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Mật khẩu').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await expect(page.getByText('Chưa gửi được thư tới email này')).toBeVisible();
+  expect(server.accounts.size).toBe(0);
+  server.failMail = false;
+  await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await expect(page.locator('.info-box')).toContainText('xem mục Spam');
+  await ctx.close();
+});

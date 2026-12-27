@@ -23,6 +23,8 @@ export class FakeSupabase {
   /** true: tạo tài khoản xong phải xác nhận email (như Supabase mặc định) */
   confirmEmail = false;
   confirmed = new Set<string>();
+  /** true: máy chủ không gửi được thư (Gmail từ chối, hết lượt trong ngày) */
+  failMail = false;
   /** true: tải ảnh về bị lỗi (mạng chập chờn, máy chủ quá tải) */
   failDownloads = false;
   /** true: máy chủ dữ liệu không phản hồi (giả lập hai máy cùng sửa lúc chưa đồng bộ được) */
@@ -67,6 +69,7 @@ export class FakeSupabase {
     if (p === '/auth/v1/signup') {
       const b = req.postDataJSON();
       if (this.accounts.has(b.email)) return json({ ...this.session(b.email).user, identities: [] });
+      if (this.failMail) return json({ code: 500, error_code: 'unexpected_failure', msg: 'Error sending confirmation email' }, 500);
       this.accounts.set(b.email, b.password);
       if (this.confirmEmail) return json({ ...this.session(b.email).user, identities: [{ id: 'x' }], confirmation_sent_at: new Date().toISOString() });
       this.confirmed.add(b.email);

@@ -3,7 +3,7 @@ import { SubPage } from '../components/SubPage';
 import { locale, tx } from '../lib/i18n';
 
 /** Đổi chỗ app lưu hoặc gửi dữ liệu thì sửa trang này và ngày ở đây */
-const UPDATED = new Date(2026, 11, 26);
+const UPDATED = new Date(2026, 11, 27);
 const CONTACT = 'https://github.com/zelgnuj/kho-may/issues';
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -32,6 +32,7 @@ export default function Privacy({ inSettings }: { inSettings?: boolean }) {
           <li>{tx("Ảnh mẫu: tên mẫu máy gửi tới Wikimedia và Openverse. Ảnh tải thẳng từ trang chứa ảnh nên trang đó thấy địa chỉ IP của bạn.")}</li>
           <li>{tx("Tỷ giá: lấy từ open.er-api.com, trang này cũng thấy địa chỉ IP của bạn.")}</li>
           <li>{tx("Đóng góp thư viện: thông số, nguồn và tên hiển thị bạn gửi được công khai trên GitHub.")}</li>
+          <li>{tx("Thư xác nhận tài khoản và đặt lại mật khẩu: gửi từ một hộp thư Gmail của app, nên Google thấy địa chỉ email của bạn. Thư đã gửi còn bản lưu trong hộp thư đó, kể cả sau khi bạn xoá tài khoản.")}</li>
         </ul>
         <p>{tx("Ảnh của bạn, giá mua, serial và ghi chú không gửi tới các nơi này. Tách nền ảnh chạy ngay trên máy.")}</p>
         <p>{tx("App chạy trên Vercel. Vercel và Supabase có nhật ký truy cập kỹ thuật, gồm địa chỉ IP. Máy chủ cũng đếm số lượt tra của mỗi tài khoản, số này tự hết hạn sau khoảng một tháng.")}</p>

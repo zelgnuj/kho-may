@@ -1,5 +1,5 @@
 import Showcase from './pages/Showcase';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { db, useSettings } from './db';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -15,7 +15,7 @@ import FilmPage from './pages/Film';
 import { AuthLanding } from './components/Account';
 import { Welcome } from './components/Welcome';
 import { useSync } from './lib/sync';
-import { scrollTarget, usePageMotion, useScrollMemory } from './lib/motion';
+import { keepScroll, scrollTarget, usePageMotion, useScrollMemory } from './lib/motion';
 import { tx } from './lib/i18n';
 import WishlistPage, { WishDetail, WishEdit } from './pages/Wishlist';
 import SettingsPage from './pages/Settings';
@@ -42,7 +42,9 @@ export default function App() {
 
   // Cuộn: trang mới lên đầu; bấm lùi thì về đúng chỗ cũ. Sau khi chuyển trang, nhích cuộn 1px để
   // Safari trên iPhone vẽ lại toàn bộ màn hình (tránh lỗi màn hình đen chỉ còn vài mảng).
+  const lastPath = useRef<string | null>(null);
   useEffect(() => {
+    if (lastPath.current === loc.pathname) { keepScroll(loc); return; }
     const target = scrollTarget(loc, navType);
     let tries = 0;
     let raf = 0;
@@ -50,6 +52,7 @@ export default function App() {
       const max = document.documentElement.scrollHeight - window.innerHeight;
       if (target > max && tries++ < 30) { raf = requestAnimationFrame(apply); return; }
       window.scrollTo(0, Math.min(target, Math.max(0, max)));
+      lastPath.current = loc.pathname;
       raf = requestAnimationFrame(() => {
         window.scrollBy(0, 1);
         raf = requestAnimationFrame(() => window.scrollBy(0, -1));

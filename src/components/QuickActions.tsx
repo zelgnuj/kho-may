@@ -8,7 +8,7 @@ import { holdPhotos } from '../lib/quickPhotos';
 import { toast } from '../lib/toast';
 import { LoadFilmSheet } from './Film';
 import { LoanSheet } from './Loan';
-import { IconCamera, IconFilm, IconHandshake, IconHeart, IconPlus, IconSearch } from './Icons';
+import { IconCamera, IconCheck, IconFilm, IconHandshake, IconHeart, IconPlus, IconSearch } from './Icons';
 import { CameraThumb, Sheet } from './ui';
 import { tx } from '../lib/i18n';
 
@@ -94,17 +94,24 @@ export function QuickActions() {
   );
 }
 
-function CameraChooser({ open, title, onClose, onPick, extra, filmOnly, showLoan }: {
+/**
+ * Bảng chọn máy trong kho. Có `picked` thì là chọn nhiều: bấm để bật / tắt từng máy, xong thì đóng.
+ * first: các máy cho đứng đầu danh sách.
+ */
+export function CameraChooser({ open, title, onClose, onPick, extra, filmOnly, showLoan, only, picked, first }: {
   open: boolean; title: string; onClose: () => void; onPick: (c: Camera) => void; extra?: React.ReactNode; filmOnly?: boolean; showLoan?: boolean;
+  only?: (c: Camera) => boolean; picked?: (c: Camera) => boolean; first?: string[];
 }) {
   const cams = useCameras();
   const [q, setQ] = useState('');
   const list = useMemo(() => {
     return (cams ?? [])
-      .filter((c) => c.status === 'owned' && (!filmOnly || c.type !== 'DIG'))
+      .filter((c) => c.status === 'owned' && (!filmOnly || c.type !== 'DIG') && (!only || only(c)))
       .filter((c) => cameraMatches(c, q))
-      .sort((a, b) => (b.lastViewedAt ?? 0) - (a.lastViewedAt ?? 0) || b.updatedAt - a.updatedAt);
-  }, [cams, q, filmOnly]);
+      // chọn nhiều: không xếp theo lúc sửa, vì mỗi lần bấm là một lần sửa và dòng vừa bấm sẽ nhảy chỗ
+      .sort((a, b) => (first ? Number(first.includes(b.id)) - Number(first.includes(a.id)) : 0)
+        || (b.lastViewedAt ?? 0) - (a.lastViewedAt ?? 0) || (picked ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt));
+  }, [cams, q, filmOnly, only, first?.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Sheet open={open} onClose={() => { setQ(''); onClose(); }} title={title} tall>
       <label className="search sheet-search">
@@ -112,9 +119,9 @@ function CameraChooser({ open, title, onClose, onPick, extra, filmOnly, showLoan
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Tìm máy…")} aria-label={tx("Tìm máy trong kho")} />
       </label>
       {extra}
-      <div className="rows pick-list" role="listbox" aria-label={tx("Chọn máy")}>
+      <div className="rows pick-list" role="listbox" aria-multiselectable={picked ? true : undefined} aria-label={tx("Chọn máy")}>
         {list.map((c) => (
-          <button key={c.id} type="button" role="option" aria-selected={false} className="pick-row" onClick={() => { setQ(''); onPick(c); }}>
+          <button key={c.id} type="button" role="option" aria-selected={picked?.(c) ?? false} className="pick-row" onClick={() => { if (!picked) setQ(''); onPick(c); }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
               <span className="chooser-thumb"><CameraThumb camera={c} artWidth={40} strokeWidth={3} /></span>
               <span className="pick-name">
@@ -123,11 +130,13 @@ function CameraChooser({ open, title, onClose, onPick, extra, filmOnly, showLoan
               </span>
             </span>
             {showLoan && c.loan && <span className="pick-spec" style={{ borderColor: '#7FB8FF', color: '#7FB8FF' }}>{c.loan.to} {' '}{tx("mượn · nhận lại")}</span>}
+            {picked && <span className="pick-check" aria-hidden="true"><IconCheck size={14} /></span>}
             {filmOnly && c.film && <span className="pick-spec" style={{ maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.film.stock}</span>}
           </button>
         ))}
         {!list.length && <div className="muted" style={{ fontSize: 13 }}>{tx("Không có máy nào khớp.")}</div>}
       </div>
+      {picked && <div className="chooser-done"><button type="button" className="btn" onClick={() => { setQ(''); onClose(); }}>{tx("Xong")}</button></div>}
     </Sheet>
   );
 }

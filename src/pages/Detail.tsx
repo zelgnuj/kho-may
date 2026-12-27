@@ -14,6 +14,8 @@ import { useSampleImage } from '../lib/sampleImage';
 import { ContributeSheet } from '../components/ContributeSheet';
 import { FilmCard, FinishRollSheet, LoadFilmSheet } from '../components/Film';
 import { LoanLinks, LoanSection } from '../components/Loan';
+import { EdcToggle } from '../components/Edc';
+import { carrying } from '../lib/edc';
 import { SpecCard } from '../components/SpecCard';
 import { ModelCheck } from '../components/ModelCheck';
 import { fillFromLibrary } from '../lib/modelCheck';
@@ -182,6 +184,7 @@ export default function Detail() {
             <span className={'status-chip ' + cam.status}>{cam.status === 'owned' ? tx("Trong kho") : tx("Đã bán")}</span>
             {cam.marketValue != null && cam.status === 'owned' && <span className="status-chip">{valueLabel(cam.marketValue)}</span>}
             {cam.film && <span className="status-chip film">{cam.film.stock}</span>}
+            {carrying(cam) && <span className="status-chip">EDC</span>}
             {cam.loan && <span className="status-chip loan">{cam.loan.to} {' '}{tx("mượn")}</span>}
           </div>
           <button type="button" className="swipe-hint" onClick={() => detailsRef.current?.scrollIntoView({ behavior: 'smooth' })}>
@@ -196,6 +199,7 @@ export default function Detail() {
           <FilmCard cam={cam} onLoad={() => setSheet('film')} onFinish={() => setSheet('finish')} />
         </div>
       )}
+      <EdcToggle cam={cam} />
       {cam.status === 'owned' && cam.loan && <LoanSection cam={cam} />}
 
       <section className="panel" aria-label={tx("Giá thị trường")} style={{ margin: '0 20px' }}>

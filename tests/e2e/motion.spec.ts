@@ -60,6 +60,7 @@ test('đi tới đi lui thật nhanh: dừng đúng trang cuối, không kẹt',
     go('/film'); go('/wishlist'); await wait(30);
     go('/cai-dat'); await wait(60);
     go('/'); await wait(120);
+    while (!document.querySelector(`a[href="/may/${to}"]`)) await wait(10); // máy chạy test bận thì danh sách hiện chậm
     go(`/may/${to}`); await wait(20);
     history.back(); await wait(40);
     history.forward();

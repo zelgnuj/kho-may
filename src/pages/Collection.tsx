@@ -1,7 +1,8 @@
 import { cameraMatches } from '../lib/search';
 import { BackupReminder } from '../components/Backup';
+import { EdcMini, EdcSection } from '../components/Edc';
 import { loanStatus } from '../lib/loans';
-import { useCount, useListMotion } from '../lib/motion';
+import { calm, useCount, useListMotion, useStuck } from '../lib/motion';
 import { refreshViewOrder, useViewOrder, viewedAt } from '../lib/viewOrder';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -101,6 +102,15 @@ export default function Collection() {
   const listRef = useRef<HTMLDivElement>(null);
   useListMotion(listRef, items.map((c) => c.id).join(), view);
 
+  // Phần đầu trang cuộn đi thì thu lại thành thanh mỏng: nút tìm, bộ lọc, ảnh các máy đang mang
+  const dockRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const stuck = useStuck(dockRef, all.length > 0);
+  const toSearch = () => {
+    searchRef.current?.focus({ preventScroll: true }); // ngay trong cú bấm thì iPhone mới mở bàn phím
+    searchRef.current?.parentElement?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+  };
+
   const total = owned.reduce((s, c) => s + (c.marketValue ?? 0), 0);
   const loaded = owned.filter((c) => c.film).length;
   const overdue = owned.filter((c) => c.loan && loanStatus(c.loan).overdue);
@@ -108,7 +118,15 @@ export default function Collection() {
 
   const pickView = (v: View) => { setView(v); writeLS('kho-view', v); };
   const cycleSort = () => { const n = (sortIdx + 1) % SORTS.length; if (SORTS[n].k === 'viewed') refreshViewOrder(); setSortIdx(n); writeLS('kho-sort', String(n)); };
-  const setFilter = (k: string) => setParams(k === 'all' ? {} : { loc: k }, { replace: true });
+  const setFilter = (k: string) => {
+    setParams(k === 'all' ? {} : { loc: k }, { replace: true });
+    const dock = dockRef.current;
+    if (!stuck || !dock) return;
+    // đang ở giữa danh sách: đưa về đầu danh sách mới, thanh lọc vẫn dính tại chỗ
+    const above = dock.previousElementSibling!.getBoundingClientRect().bottom + window.scrollY;
+    const gap = parseFloat(getComputedStyle(dock.parentElement!).rowGap) || 0;
+    requestAnimationFrame(() => window.scrollTo(0, above + gap - parseFloat(getComputedStyle(dock).paddingTop) + 2));
+  };
 
   if (cams === undefined) return <div className="page" />;
 
@@ -116,7 +134,7 @@ export default function Collection() {
 
   return (
     <div className="page">
-      <header className="page-head px">
+      <header className="page-head px tuck">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <span className="eyebrow">{ownerLine}</span>
           <h1 className="title-xl">{tx("Kho máy")}</h1>
@@ -153,20 +171,26 @@ export default function Collection() {
         <>
           <Stats count={owned.length} total={total} loaded={loaded} waitingDev={waitingDev} />
 
+          <EdcSection cams={all} />
+
           <div className="px">
             <label className="search">
               <IconSearch size={18} />
               <span className="sr-only">{tx("Tìm máy")}</span>
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Tìm hãng, mẫu, ngàm, serial…")} />
+              <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Tìm hãng, mẫu, ngàm, serial…")} />
             </label>
           </div>
 
-          <div className="chips" role="group" aria-label={tx("Lọc nhanh")}>
-            {chips.map((c) => (
-              <button key={c.k} type="button" className={'chip' + (filter === c.k ? ' on' : '')} aria-pressed={filter === c.k} onClick={() => setFilter(c.k)}>
-                {c.label}<span className="n">{c.n}</span>
-              </button>
-            ))}
+          <div ref={dockRef} className={'dock' + (stuck ? ' stuck' : '')}>
+            {stuck && <button type="button" className={'dock-search' + (q ? ' on' : '')} aria-label={tx("Về ô tìm máy")} onClick={toSearch}><IconSearch size={18} /></button>}
+            <div className="chips" role="group" aria-label={tx("Lọc nhanh")}>
+              {chips.map((c) => (
+                <button key={c.k} type="button" className={'chip' + (filter === c.k ? ' on' : '')} aria-pressed={filter === c.k} onClick={() => setFilter(c.k)}>
+                  {c.label}<span className="n">{c.n}</span>
+                </button>
+              ))}
+            </div>
+            {stuck && <EdcMini cams={all} />}
           </div>
 
           <div className="toolbar px">
@@ -257,7 +281,7 @@ function Stats({ count, total, loaded, waitingDev }: { count: number; total: num
   const n = useCount('count', count);
   const vnd = useCount('total', total);
   return (
-    <section className="stats px" aria-label={tx("Tổng quan")}>
+    <section className="stats px tuck" aria-label={tx("Tổng quan")}>
       <div className="stat"><span className="k">{tx("Số máy")}</span><span className="v">{n}</span></div>
       <Link to="/gia-tri" className="stat"><span className="k">{tx("Ước tính")}</span><span className="v"><Money vnd={vnd} /></span></Link>
       <Link to="/film" className="stat">

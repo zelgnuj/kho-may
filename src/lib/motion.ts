@@ -20,6 +20,9 @@ const keyOf = (l: Location) => l.pathname + l.search;
 /** Trang mới lên đầu; bấm lùi thì về đúng chỗ cũ */
 export const scrollTarget = (l: Location, type: NavigationType) => (type === 'POP' ? scrollMemory.get(keyOf(l)) ?? 0 : 0);
 
+/** Đổi bộ lọc trong cùng một trang: địa chỉ khác đi nhưng vẫn đứng yên chỗ đang xem */
+export const keepScroll = (l: Location) => { scrollMemory.set(keyOf(l), window.scrollY); };
+
 /** Nhớ vị trí cuộn của trang đang xem. Gỡ ngay khi đổi trang, trước khi trình duyệt tự kéo cuộn về. */
 export function useScrollMemory(real: Location, shown: Location) {
   const here = keyOf(real) === keyOf(shown) ? keyOf(shown) : null;
@@ -29,6 +32,27 @@ export function useScrollMemory(real: Location, shown: Location) {
     window.addEventListener('scroll', save, { passive: true });
     return () => window.removeEventListener('scroll', save);
   }, [here]);
+}
+
+/* ---------- Thanh dính trên cùng ---------- */
+
+let lastStuck = false;
+// useNavigationType() bên trong <Routes location> luôn trả 'POP', nên nhớ lại kiểu thật ở usePageMotion
+let arrivedBy: NavigationType | null = null;
+
+/** Khung `position: sticky; top: 0` đã chạm mép trên chưa. Lùi về trang cũ thì bắt đầu bằng trạng thái lúc rời đi. */
+export function useStuck(bar: RefObject<HTMLElement>, ready: boolean) {
+  const [stuck, setStuck] = useState(arrivedBy === 'POP' && lastStuck);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    lastStuck = stuck;
+    // Không dùng IntersectionObserver: cuộn vụt từ lúc thanh ló một phần ở mép dưới lên thẳng mép trên thì nó không báo
+    const check = () => { lastStuck = el.getBoundingClientRect().top < 0.5; setStuck(lastStuck); };
+    window.addEventListener('scroll', check, { passive: true });
+    return () => window.removeEventListener('scroll', check);
+  }, [bar, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  return stuck;
 }
 
 /* ---------- Chuyển trang (View Transitions) ---------- */
@@ -41,13 +65,18 @@ const TABS = ['/', '/film', '/wishlist', '/cai-dat'];
 const cameraId = (path: string) => /^\/may\/([^/]+)$/.exec(path)?.[1] ?? null;
 const inView = (el: Element, min = 24) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > min && r.top < window.innerHeight - min; };
 
-/** Ô ảnh của một máy trong danh sách đang hiện trên màn hình */
+// Một máy có thể nằm ở hai chỗ trên cùng trang (mục EDC và danh sách bên dưới): nhớ chỗ vừa bấm để ảnh phóng to từ đó và thu về đúng đó
+let spot: string | undefined;
+const spotOf = (a: Element) => a.closest<HTMLElement>('[data-spot]')?.dataset.spot;
+document.addEventListener('click', (e) => {
+  const a = (e.target as Element).closest?.('a[href^="/may/"]');
+  if (a) spot = spotOf(a);
+}, true);
+
+/** Ô ảnh của một máy đang hiện trên màn hình */
 function tileOf(id: string): HTMLElement | null {
-  for (const a of document.querySelectorAll(`a[href="/may/${CSS.escape(id)}"]`)) {
-    const t = a.querySelector<HTMLElement>('.tile, .list-thumb');
-    if (t && inView(t)) return t;
-  }
-  return null;
+  const seen = [...document.querySelectorAll(`a[href="/may/${CSS.escape(id)}"]`)].filter((a) => { const t = a.querySelector('.tile, .list-thumb'); return t && inView(t); });
+  return (seen.find((a) => spotOf(a) === spot) ?? seen[0])?.querySelector<HTMLElement>('.tile, .list-thumb') ?? null;
 }
 /** Ảnh lớn ở trang chi tiết */
 const heroOf = () => document.querySelector<HTMLElement>('.showcase > .hero-scroll, .showcase > .showcase-sample') ?? document.querySelector<HTMLElement>('.showcase');
@@ -82,6 +111,7 @@ export function usePageMotion(real: Location, type: NavigationType): Location {
   const idx = useRef<number>(window.history.state?.idx ?? 0);
   const swiped = useRef(false);
   latest.current = real;
+  arrivedBy = type;
 
   useEffect(() => {
     // Vuốt cạnh màn hình để lùi: iPhone đã tự trượt trang rồi, đừng chuyển động thêm lần nữa

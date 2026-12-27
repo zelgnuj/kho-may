@@ -5,6 +5,7 @@ Web app (PWA) quản lý bộ sưu tập máy ảnh film. Cài được lên mà
 ## Tính năng (bản 0.1)
 
 - Kho máy: lưới / danh sách / kệ trưng bày, tìm kiếm, lọc theo loại (PNS, Rangefinder, SLR, Half-frame, Máy số…), sắp xếp
+- EDC: các máy đang mang bên người, ghim ở đầu trang Kho máy (bật ở trang máy hoặc bấm "Đổi máy"); cho mượn hoặc bán thì tự rời EDC. Cuộn xuống, đầu trang thu lại thành một thanh mỏng: tìm, bộ lọc, máy đang mang
 - Chi tiết máy: ảnh, trạng thái, film đang lắp, giá thị trường + lịch sử, giá mua, ống kính, nhật ký bảo dưỡng
 - Cập nhật giá bán tự động: mở sẵn eBay (đã bán), Yahoo! Auction JP, Google; nhập 1–3 giá, app lấy giá giữa
 - Giá trị bộ sưu tập theo thời gian, theo loại máy, theo hãng

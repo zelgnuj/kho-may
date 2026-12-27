@@ -52,6 +52,8 @@ export interface Camera {
   loan?: Loan | null;
   /** Các lần cho mượn đã trả */
   loanHistory?: (Loan & { returnedAt: string })[];
+  /** Đang mang bên người (mục EDC): thời điểm bắt đầu mang */
+  edcAt?: number | null;
   /** Cuộn đang lắp (bản tóm tắt; chi tiết ở bảng rolls) */
   film?: { stock: string; loadedAt: string; rollId?: string; iso?: number | null; ei?: number | null } | null;
   lenses: Lens[];
@@ -194,7 +196,9 @@ export async function saveCamera(c: Camera) {
 }
 
 export async function patchCamera(id: string, patch: Partial<Camera>) {
-  await db.cameras.update(id, { ...patch, updatedAt: Date.now() });
+  // bán, cho mượn (hay vừa nhận lại) thì không phải đang mang bên người
+  const left: Partial<Camera> = patch.status === 'sold' || 'loan' in patch ? { edcAt: null } : {};
+  await db.cameras.update(id, { ...left, ...patch, updatedAt: Date.now() });
 }
 
 export async function deleteCamera(id: string) {

@@ -205,8 +205,11 @@ export async function backupStatus(): Promise<BackupStatus> {
   return { last, changed, daysSince, due, everyDays };
 }
 
+// Nhớ kết quả lần trước: quay lại trang Kho máy thì ô nhắc có mặt ngay, không chen vào sau làm danh sách tụt xuống
+let known: Awaited<ReturnType<typeof backupStatus>> | undefined;
+
 export function useBackupStatus() {
-  return useLiveQuery(() => backupStatus(), []);
+  return useLiveQuery(async () => (known = await backupStatus()), [], known);
 }
 
 export async function snoozeBackup(days = 3) {

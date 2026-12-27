@@ -25,6 +25,8 @@ export class FakeSupabase {
   confirmed = new Set<string>();
   /** true: máy chủ không gửi được thư (Gmail từ chối, hết lượt trong ngày) */
   failMail = false;
+  /** mã dùng một lần trong link email (token_hash → email) */
+  links = new Map<string, string>();
   /** true: tải ảnh về bị lỗi (mạng chập chờn, máy chủ quá tải) */
   failDownloads = false;
   /** true: máy chủ dữ liệu không phản hồi (giả lập hai máy cùng sửa lúc chưa đồng bộ được) */
@@ -81,10 +83,22 @@ export class FakeSupabase {
       if (!this.confirmed.has(b.email)) return json({ code: 400, error_code: 'email_not_confirmed', msg: 'Email not confirmed' }, 400);
       return json(this.session(b.email));
     }
+    if (p === '/auth/v1/verify') {
+      const { token_hash } = req.postDataJSON();
+      const email = this.links.get(token_hash);
+      if (!email) return json({ code: 403, error_code: 'otp_expired', msg: 'Email link is invalid or has expired' }, 403);
+      this.links.delete(token_hash);
+      this.confirmed.add(email);
+      return json(this.session(email));
+    }
     if (p.startsWith('/auth/v1/logout')) return route.fulfill({ status: 204 });
     if (p.startsWith('/auth/v1/user')) {
       const email = [...this.ids].find(([, id]) => id === uid)?.[0] ?? this.user.email;
-      if (req.method() === 'PUT') this.accounts.set(email, req.postDataJSON().password);
+      if (req.method() === 'PUT') {
+        const { password } = req.postDataJSON();
+        if (this.accounts.get(email) === password) return json({ code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' }, 422);
+        this.accounts.set(email, password);
+      }
       return json(this.session(email).user);
     }
     if (p.startsWith('/auth/v1/token')) return json(this.session());

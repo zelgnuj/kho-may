@@ -96,7 +96,7 @@ Cài đặt → Sao lưu tạo một file `.zip` gồm `backup.json` + thư mụ
 - Xoá tài khoản (Cài đặt → Tài khoản → Xoá tài khoản, `deleteAccount` trong `src/lib/sync.ts`): gõ lại mật khẩu, app xoá tệp ảnh ở Storage rồi gọi hàm `delete_my_account` (`supabase/migrations/002_delete_account.sql`) xoá dòng `auth.users`, mọi `records` bị xoá theo. Hàm từ chối khi còn ảnh; máy chủ chưa cài hàm thì app báo và không xoá gì. Mặc định giữ bộ sưu tập trên máy và gỡ dấu tài khoản cũ, đăng nhập tài khoản mới thì được đưa lên.
 - Khoá `anon` nằm trong `src/lib/supabase.ts` (công khai theo thiết kế của Supabase; ghi đè được bằng `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`).
 - Thư xác nhận và đặt lại mật khẩu gửi qua một Gmail riêng của app (Supabase → Authentication → Emails → SMTP Settings: `smtp.gmail.com`, cổng 465, mật khẩu ứng dụng chỉ nằm trong Supabase). Đổi mật khẩu Gmail đó thì mật khẩu ứng dụng mất hiệu lực, phải tạo lại. Gmail giới hạn khoảng 500 thư/ngày, Supabase mặc định 30 thư/giờ; đông người thì mua tên miền và chuyển sang dịch vụ như Resend.
-- Mẫu thư ở `supabase/email/*.html` (dòng đầu ghi tiêu đề). Supabase không tự đọc các file này: sửa xong phải dán vào Authentication → Emails → Templates.
+- Mẫu thư ở `supabase/email/*.html` (dòng đầu ghi tiêu đề). Link trong thư mang `token_hash` và chỉ được dùng khi người dùng bấm nút trên trang của app, nên dịch vụ email mở link để quét cũng không làm hỏng link; đừng đổi lại thành `{{ .ConfirmationURL }}`. Supabase không tự đọc các file này: sửa xong phải dán vào Authentication → Emails → Templates.
 
 ## Quyền riêng tư
 

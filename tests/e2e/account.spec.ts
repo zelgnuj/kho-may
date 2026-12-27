@@ -177,3 +177,42 @@ test('mở link email của tài khoản khác: không đổi tài khoản đang
   await stillMine();
   await ctx.close();
 });
+
+test('link trong thư của app: mở để xem trước không làm mất link, bấm nút mới xác nhận, dùng một lần', async ({ browser }) => {
+  const server = new FakeSupabase();
+  server.confirmEmail = true;
+  server.accounts.set(EMAIL, PASSWORD);
+  server.links.set('ma-xac-nhan', EMAIL).set('ma-mat-khau', EMAIL);
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+  await server.attach(ctx);
+  const page = await ctx.newPage();
+
+  // Mở rồi đóng (dịch vụ email quét link, điện thoại xem trước): chưa xác nhận, mã vẫn còn
+  const confirm = '/xac-nhan?token_hash=ma-xac-nhan&type=email';
+  await page.goto(confirm);
+  await expect(page.getByRole('button', { name: 'Xác nhận email' })).toBeVisible();
+  expect(server.confirmed.has(EMAIL)).toBe(false);
+  await page.goto(confirm);
+  await page.getByRole('button', { name: 'Xác nhận email' }).click();
+  await expect(page.locator('.info-box')).toContainText('Email đã được xác nhận');
+  expect(server.confirmed.has(EMAIL)).toBe(true);
+  expect(page.url()).not.toContain('token_hash');
+
+  // Bấm lại link cũ: nói rõ là có thể đã xác nhận rồi
+  await page.goto(confirm);
+  await page.getByRole('button', { name: 'Xác nhận email' }).click();
+  await expect(page.getByRole('alert')).toContainText('quay lại app và đăng nhập');
+
+  // Đặt lại mật khẩu: bị từ chối vì trùng mật khẩu cũ thì gõ lại được ngay, không cần xin link mới
+  await page.goto('/dat-lai-mat-khau?token_hash=ma-mat-khau&type=recovery');
+  await page.getByLabel('Mật khẩu mới').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Lưu mật khẩu mới' }).click();
+  await expect(page.getByRole('alert')).toContainText('Mật khẩu mới phải khác mật khẩu cũ');
+  await page.getByLabel('Mật khẩu mới').fill('moi-123456');
+  await page.getByRole('button', { name: 'Lưu mật khẩu mới' }).click();
+  await expect(page.locator('.info-box')).toContainText('Đã đổi mật khẩu');
+  expect(server.accounts.get(EMAIL)).toBe('moi-123456');
+  await page.goto('/dat-lai-mat-khau');
+  await expect(page.getByText('Link đặt lại mật khẩu không hợp lệ')).toBeVisible();
+  await ctx.close();
+});

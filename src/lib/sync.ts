@@ -490,29 +490,57 @@ export async function sendReset(email: string) {
   if (error) throw authError(error.message);
 }
 
-/** Đọc link trong email (#access_token… hoặc #error…) rồi gỡ mã khỏi thanh địa chỉ. Không đụng tới phiên đang đăng nhập. */
-export function readEmailLink(): { tokens: { access_token: string; refresh_token: string } | null; error: string | null } {
+/**
+ * Link trong email có hai dạng:
+ * - ?token_hash=… (mẫu thư của app, supabase/email): chỉ xác thực khi người dùng bấm nút trên trang. Dịch vụ email hay
+ *   điện thoại mở link để quét / xem trước thì mã vẫn còn dùng được.
+ * - #access_token=… hoặc #error=… (mẫu mặc định của Supabase): máy chủ đã xác thực ngay lúc mở link.
+ */
+export type EmailLink = { token_hash: string } | { access_token: string; refresh_token: string };
+
+/** Đọc link trong email. Không đụng tới phiên đang đăng nhập. */
+export function readEmailLink(): { link: EmailLink | null; failed: boolean } {
   const h = new URLSearchParams(window.location.hash.slice(1));
   const q = new URLSearchParams(window.location.search);
-  const err = h.get('error_description') || q.get('error_description');
-  if (err) return { tokens: null, error: err.replace(/\+/g, ' ') };
+  if (h.get('error_description') || q.get('error_description')) return { link: null, failed: true };
+  const token_hash = q.get('token_hash');
+  if (token_hash) return { link: { token_hash }, failed: false };
   const access_token = h.get('access_token');
   const refresh_token = h.get('refresh_token');
-  if (!access_token || !refresh_token) return { tokens: null, error: null };
-  history.replaceState(null, '', window.location.pathname);
-  return { tokens: { access_token, refresh_token }, error: null };
+  if (!access_token || !refresh_token) return { link: null, failed: false };
+  forgetEmailLink();
+  return { link: { access_token, refresh_token }, failed: false };
 }
 
-/** Mở phiên tạm từ link đặt lại mật khẩu. Trả về hàm lưu mật khẩu mới, null nếu link không dùng được. */
-export async function openResetLink(tokens: { access_token: string; refresh_token: string }): Promise<((password: string) => Promise<void>) | null> {
+/** Gỡ mã khỏi thanh địa chỉ */
+const forgetEmailLink = () => history.replaceState(null, '', window.location.pathname);
+
+export const badLink = (kind: 'confirm' | 'reset') => new Error(kind === 'reset'
+  ? tx("Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Gửi lại link từ app.")
+  : tx("Link này đã dùng rồi hoặc đã hết hạn. Nếu bạn vừa bấm link trước đó thì email đã được xác nhận: quay lại app và đăng nhập. App vẫn báo chưa xác nhận thì bấm Tạo tài khoản lần nữa, đúng email và mật khẩu đó, để nhận thư mới."));
+
+/** Đổi link lấy phiên tạm (chỉ nằm trong bộ nhớ của trang). Mã chỉ dùng được một lần. */
+async function openEmailLink(kind: 'confirm' | 'reset', link: EmailLink) {
   const client = linkClient();
-  const { error } = await client.auth.setSession(tokens);
-  if (error) return null;
+  const { error } = 'token_hash' in link
+    ? await client.auth.verifyOtp({ token_hash: link.token_hash, type: kind === 'reset' ? 'recovery' : 'email' })
+    : await client.auth.setSession(link);
+  if (error) throw /rate|too many/i.test(error.message) || isNetworkError(error.message) ? authError(error.message) : badLink(kind);
+  forgetEmailLink();
+  return client;
+}
+
+export async function confirmEmail(link: EmailLink) { await openEmailLink('confirm', link); }
+
+/** Trả về hàm lưu mật khẩu mới; gọi lại được khi mật khẩu bị từ chối (mã trong link chỉ đổi một lần). */
+export function resetWith(link: EmailLink): (password: string) => Promise<void> {
+  let opened: ReturnType<typeof linkClient> | null = null;
   return async (password) => {
-    const { error: failed } = await client.auth.updateUser({ password });
-    if (failed) throw authError(failed.message);
+    opened ??= await openEmailLink('reset', link);
+    const { error } = await opened.auth.updateUser({ password });
+    if (error) throw authError(error.message);
     // đổi mật khẩu thì mọi máy đang đăng nhập tài khoản đó phải đăng nhập lại
-    try { await client.auth.signOut(); } catch { /* mật khẩu đã đổi xong */ }
+    try { await opened.auth.signOut(); } catch { /* mật khẩu đã đổi xong */ }
   };
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db, setSetting, useSettings } from '../db';
-import { NETWORK_MSG, isNetworkError, openResetLink, readEmailLink, sendReset, signIn, signOut, signUp, syncNow, useSync } from '../lib/sync';
+import { NETWORK_MSG, badLink, confirmEmail, isNetworkError, readEmailLink, resetWith, sendReset, signIn, signOut, signUp, syncNow, useSync } from '../lib/sync';
 import { Segmented } from './ui';
 import { toast } from '../lib/toast';
 import { SubPage } from './SubPage';
@@ -142,41 +142,47 @@ export function AuthForm() {
 
 /** Trang mở từ link trong email (thường là Safari): xác nhận tài khoản / đặt lại mật khẩu */
 export function AuthLanding({ kind }: { kind: 'confirm' | 'reset' }) {
-  const [state, setState] = useState<'loading' | 'ok' | 'form' | 'done' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'ask' | 'ok' | 'form' | 'done' | 'error'>('loading');
   const [msg, setMsg] = useState('');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
-  const setPassword = useRef<((password: string) => Promise<void>) | null>(null);
+  const act = useRef<(() => Promise<void>) | ((password: string) => Promise<void>)>(async () => {});
   const read = useRef(false);
   useEffect(() => {
     if (read.current) return; // mã trong link chỉ đọc được một lần
     read.current = true;
-    const { tokens, error } = readEmailLink();
-    if (error) { setState('error'); setMsg(error); return; }
-    // Bấm link là máy chủ đã xác nhận email rồi, không cần đăng nhập ở đây
-    if (kind === 'confirm') { setState('ok'); return; }
-    const bad = () => { setState('error'); setMsg(tx("Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Gửi lại link từ app.")); };
-    if (!tokens) { bad(); return; }
-    openResetLink(tokens).then((change) => { if (change) { setPassword.current = change; setState('form'); } else bad(); }, bad);
+    const { link, failed } = readEmailLink();
+    if (failed || (kind === 'reset' && !link)) { setState('error'); setMsg(badLink(kind).message); return; }
+    if (kind === 'reset') { act.current = resetWith(link!); setState('form'); return; }
+    // Mẫu thư mặc định của Supabase: bấm link là máy chủ đã xác nhận rồi, không cần đăng nhập ở đây
+    if (!link || !('token_hash' in link)) { setState('ok'); return; }
+    act.current = () => confirmEmail(link); setState('ask');
   }, [kind]);
-  const save = async () => {
+  const run = async () => {
     setBusy(true); setMsg('');
-    try { await setPassword.current!(pw); setState('done'); }
-    catch (x) { setMsg(x instanceof Error ? x.message : tx("Không đổi được mật khẩu")); }
+    try { await act.current(pw); setState(kind === 'reset' ? 'done' : 'ok'); }
+    catch (x) { setMsg(x instanceof Error ? (isNetworkError(x.message) ? NETWORK_MSG() : x.message) : tx("Không thực hiện được")); }
     finally { setBusy(false); }
   };
   return (
     <SubPage title={kind === 'reset' ? tx("Mật khẩu mới") : tx("Xác nhận email")} back="/" backLabel="Camera Cabinet">
       <section className="section px" style={{ gap: 12 }}>
         {state === 'loading' && <p className="muted">{tx("Đang kiểm tra…")}</p>}
+        {state === 'ask' && (
+          <>
+            <p style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--text-2)' }}>{tx("Bấm nút dưới để xác nhận email của bạn.")}</p>
+            <button type="button" className="btn" disabled={busy} onClick={run}>{busy ? tx("Đang xử lý…") : tx("Xác nhận email")}</button>
+            {msg && <p className="down" role="alert" style={{ fontSize: 14, lineHeight: 1.5 }}>{msg}</p>}
+          </>
+        )}
         {state === 'ok' && <p className="info-box">{tx("Email đã được xác nhận. Quay lại app Camera Cabinet (biểu tượng trên màn hình chính) và đăng nhập bằng email + mật khẩu vừa tạo.")}</p>}
-        {state === 'error' && <p className="down" style={{ fontSize: 14, lineHeight: 1.5 }}>{msg || tx("Link không hợp lệ hoặc đã hết hạn.")}</p>}
+        {state === 'error' && <p className="down" style={{ fontSize: 14, lineHeight: 1.5 }}>{msg}</p>}
         {state === 'form' && (
           <>
             <label className="field">{tx("Mật khẩu mới")}<input className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={tx("Ít nhất 6 ký tự")} />
             </label>
-            <button type="button" className="btn" disabled={busy || pw.length < 6} onClick={save}>{tx("Lưu mật khẩu mới")}</button>
-            {msg && <p className="down" style={{ fontSize: 13 }}>{msg}</p>}
+            <button type="button" className="btn" disabled={busy || pw.length < 6} onClick={run}>{tx("Lưu mật khẩu mới")}</button>
+            {msg && <p className="down" role="alert" style={{ fontSize: 14, lineHeight: 1.5 }}>{msg}</p>}
           </>
         )}
         {state === 'done' && <p className="info-box">{tx("Đã đổi mật khẩu. Quay lại app Camera Cabinet và đăng nhập bằng mật khẩu mới.")}</p>}

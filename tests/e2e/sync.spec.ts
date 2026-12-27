@@ -336,7 +336,7 @@ test('link trong email: xác nhận tài khoản & đặt lại mật khẩu', a
   await page.getByRole('button', { name: 'Lưu mật khẩu mới' }).click();
   await expect(page.locator('.info-box')).toContainText('Đã đổi mật khẩu');
   await page.goto('/xac-nhan#error=access_denied&error_description=Email+link+is+invalid+or+has+expired');
-  await expect(page.getByText('Email link is invalid or has expired')).toBeVisible();
+  await expect(page.getByText('Link này đã dùng rồi hoặc đã hết hạn')).toBeVisible();
   await ctx.close();
 });
 

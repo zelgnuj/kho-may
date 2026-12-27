@@ -87,6 +87,45 @@ test('lùi từ trang chi tiết về Kho máy: giữ vị trí cuộn, nội du
   await expect(page.locator('a[href^="/may/"]').first()).toBeAttached();
 });
 
+test('đã xem gần đây: xem xong quay ra máy vẫn ở chỗ cũ, mở lại app mới xếp lại', async ({ page }) => {
+  await page.clock.install();
+  await importSample(page);
+  await expect(page.locator('.sort-btn')).toHaveText('Đã xem gần đây');
+  const order = () => page.locator('.grid .card').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
+  await expect(page.locator('.grid .card')).toHaveCount(3);
+  const before = await order();
+  const viewed = async (href: string) => {
+    await page.locator(`.grid .card[href="${href}"]`).click();
+    await page.waitForURL(`**${href}`);
+    await expect.poll(async () => !!(await idb<{ id: string; lastViewedAt?: number }>(page, 'cameras')).find((c) => href.endsWith(c.id))!.lastViewedAt).toBe(true);
+    await page.getByRole('button', { name: 'Quay lại' }).click();
+    await expect(page.locator('.grid .card')).toHaveCount(3);
+    await page.clock.runFor(500);
+  };
+  await viewed(before[2]!);
+  expect(await order()).toEqual(before);
+  await viewed(before[1]!);
+  expect(await order()).toEqual(before);
+
+  // app nằm nền: ngắn thì giữ yên, lâu thì xếp lại
+  const away = (min: number) => page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }).then(() => page.clock.fastForward(min * 60000)).then(() => page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }));
+  await away(5);
+  expect(await order()).toEqual(before);
+  await away(40);
+  await expect.poll(order).toEqual([before[1], before[2], before[0]]);
+
+  await viewed(before[0]!);
+  expect(await order()).toEqual([before[1], before[2], before[0]]);
+  await page.reload();
+  await expect.poll(order).toEqual([before[0], before[1], before[2]]);
+});
+
 test('sửa ảnh: xoá ảnh cũ, thêm ảnh mới, lưu → ảnh bìa ngoài lưới là ảnh mới', async ({ page }) => {
   await mockApis(page);
   await importSample(page);

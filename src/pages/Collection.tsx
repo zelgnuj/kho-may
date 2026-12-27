@@ -1,6 +1,7 @@
 import { cameraMatches } from '../lib/search';
 import { BackupReminder } from '../components/Backup';
 import { loanStatus } from '../lib/loans';
+import { refreshViewOrder, useViewOrder, viewedAt } from '../lib/viewOrder';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -80,19 +81,21 @@ export default function Collection() {
     return out;
   }, [all, owned]);
 
+  const viewOrder = useViewOrder();
   const items = useMemo(() => {
+    all.forEach(viewedAt); // ghi nhận cả máy đang bị lọc, để đổi bộ lọc cũng không xáo thứ tự
     const list = all.filter((c) => match(c, filter) && cameraMatches(c, q));
     const sk = SORTS[sortIdx].k;
     list.sort((a, b) => {
       if (sk === 'value') return (b.marketValue ?? -1) - (a.marketValue ?? -1);
       if (sk === 'recent') return b.createdAt - a.createdAt;
-      if (sk === 'viewed') return (b.lastViewedAt ?? 0) - (a.lastViewedAt ?? 0) || b.createdAt - a.createdAt;
+      if (sk === 'viewed') return viewedAt(b) - viewedAt(a) || b.createdAt - a.createdAt;
       if (sk === 'focal') return (a.lens?.focal ?? 9999) - (b.lens?.focal ?? 9999) || a.brand.localeCompare(b.brand);
       if (sk === 'type') return TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || a.brand.localeCompare(b.brand);
       return a.brand.localeCompare(b.brand) || a.model.localeCompare(b.model);
     });
     return list;
-  }, [all, filter, q, sortIdx]);
+  }, [all, filter, q, sortIdx, viewOrder]);
 
   const total = owned.reduce((s, c) => s + (c.marketValue ?? 0), 0);
   const loaded = owned.filter((c) => c.film).length;
@@ -100,7 +103,7 @@ export default function Collection() {
   const waitingDev = useLiveQuery(() => db.rolls.where('status').equals('shot').filter((r) => !r.deletedAt).count(), []) ?? 0;
 
   const pickView = (v: View) => { setView(v); writeLS('kho-view', v); };
-  const cycleSort = () => { const n = (sortIdx + 1) % SORTS.length; setSortIdx(n); writeLS('kho-sort', String(n)); };
+  const cycleSort = () => { const n = (sortIdx + 1) % SORTS.length; if (SORTS[n].k === 'viewed') refreshViewOrder(); setSortIdx(n); writeLS('kho-sort', String(n)); };
   const setFilter = (k: string) => setParams(k === 'all' ? {} : { loc: k }, { replace: true });
 
   if (cams === undefined) return <div className="page" />;

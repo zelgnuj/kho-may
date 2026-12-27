@@ -147,3 +147,33 @@ test('không gửi được thư xác nhận: báo rõ, không tạo tài khoả
   await expect(page.locator('.info-box')).toContainText('xem mục Spam');
   await ctx.close();
 });
+
+test('mở link email của tài khoản khác: không đổi tài khoản đang dùng, không mất phần chưa đồng bộ', async ({ browser }) => {
+  const { server, ctx, page } = await signedIn(browser);
+  const other = 'ban@example.com';
+  server.accounts.set(other, 'mat-khau-cu');
+  const s = server.session(other);
+  const link = (path: string, type: string) => `${path}#access_token=${s.access_token}&refresh_token=${s.refresh_token}&expires_in=3600&token_type=bearer&type=${type}`;
+  const stillMine = async () => {
+    await page.goto('/cai-dat/tai-khoan');
+    await expect(page.getByText(EMAIL)).toBeVisible();
+    await page.waitForTimeout(1500); // đủ lâu để app kịp đồng bộ nếu nó đã đổi tài khoản
+    expect(await idb(page, 'cameras')).toHaveLength(4);
+    expect(await idb(page, 'photos')).toHaveLength(1);
+    expect(server.rowsByEmail(other).size).toBe(0);
+  };
+
+  await page.goto(link('/xac-nhan', 'signup'));
+  await expect(page.locator('.info-box')).toContainText('Email đã được xác nhận');
+  expect(page.url()).not.toContain('access_token');
+  await stillMine();
+
+  await page.goto(link('/dat-lai-mat-khau', 'recovery'));
+  await page.getByLabel('Mật khẩu mới').fill('moi-123456');
+  await page.getByRole('button', { name: 'Lưu mật khẩu mới' }).click();
+  await expect(page.locator('.info-box')).toContainText('Đã đổi mật khẩu');
+  expect(server.accounts.get(other)).toBe('moi-123456');
+  expect(server.accounts.get(EMAIL)).toBe(PASSWORD);
+  await stillMine();
+  await ctx.close();
+});

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db, setSetting, useSettings } from '../db';
-import { NETWORK_MSG, isNetworkError, sendReset, sessionFromUrlHash, setNewPassword, signIn, signOut, signUp, syncNow, useSync } from '../lib/sync';
+import { NETWORK_MSG, isNetworkError, openResetLink, readEmailLink, sendReset, signIn, signOut, signUp, syncNow, useSync } from '../lib/sync';
 import { Segmented } from './ui';
 import { toast } from '../lib/toast';
 import { SubPage } from './SubPage';
@@ -146,17 +146,22 @@ export function AuthLanding({ kind }: { kind: 'confirm' | 'reset' }) {
   const [msg, setMsg] = useState('');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
+  const setPassword = useRef<((password: string) => Promise<void>) | null>(null);
+  const read = useRef(false);
   useEffect(() => {
-    sessionFromUrlHash().then((r) => {
-      if (r.error) { setState('error'); setMsg(r.error); return; }
-      if (kind === 'reset') setState(r.ok ? 'form' : 'error');
-      else setState('ok');
-      if (!r.ok && kind === 'reset') setMsg(tx("Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Gửi lại link từ app."));
-    });
+    if (read.current) return; // mã trong link chỉ đọc được một lần
+    read.current = true;
+    const { tokens, error } = readEmailLink();
+    if (error) { setState('error'); setMsg(error); return; }
+    // Bấm link là máy chủ đã xác nhận email rồi, không cần đăng nhập ở đây
+    if (kind === 'confirm') { setState('ok'); return; }
+    const bad = () => { setState('error'); setMsg(tx("Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Gửi lại link từ app.")); };
+    if (!tokens) { bad(); return; }
+    openResetLink(tokens).then((change) => { if (change) { setPassword.current = change; setState('form'); } else bad(); }, bad);
   }, [kind]);
   const save = async () => {
-    setBusy(true);
-    try { await setNewPassword(pw); await signOut(false); setState('done'); }
+    setBusy(true); setMsg('');
+    try { await setPassword.current!(pw); setState('done'); }
     catch (x) { setMsg(x instanceof Error ? x.message : tx("Không đổi được mật khẩu")); }
     finally { setBusy(false); }
   };

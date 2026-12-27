@@ -82,7 +82,11 @@ export class FakeSupabase {
       return json(this.session(b.email));
     }
     if (p.startsWith('/auth/v1/logout')) return route.fulfill({ status: 204 });
-    if (p.startsWith('/auth/v1/user')) return json(this.session().user);
+    if (p.startsWith('/auth/v1/user')) {
+      const email = [...this.ids].find(([, id]) => id === uid)?.[0] ?? this.user.email;
+      if (req.method() === 'PUT') this.accounts.set(email, req.postDataJSON().password);
+      return json(this.session(email).user);
+    }
     if (p.startsWith('/auth/v1/token')) return json(this.session());
 
     if (this.down && p.startsWith('/rest/')) return json({ message: 'down' }, 500);

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { liveQuery } from 'dexie';
 import type { Session } from '@supabase/supabase-js';
 import { ensureCover, db, type SyncMeta, type Camera, type Photo, type PricePoint, type Roll, type ServiceEntry, type WishItem } from '../db';
-import { supabase } from './supabase';
+import { linkClient, supabase } from './supabase';
 import { forgetThumb } from './thumbCache';
 import { isMergeKind, mergeRecord, sameRecord, type MergeKind } from './merge';
 import { tx } from './i18n';
@@ -464,6 +464,7 @@ function authError(msg: string): Error {
   if (/invalid login credentials/i.test(msg)) return new Error(tx("Sai email hoặc mật khẩu"));
   if (/email not confirmed/i.test(msg)) return new Error(tx("Email chưa được xác nhận. Mở thư Camera Cabinet gửi, bấm link, rồi đăng nhập lại. Không thấy thư thì xem mục Spam."));
   if (/already registered|already exists/i.test(msg)) return new Error(tx("Email này đã có tài khoản — chuyển sang Đăng nhập"));
+  if (/different from the old/i.test(msg)) return new Error(tx("Mật khẩu mới phải khác mật khẩu cũ"));
   if (/password should be|at least 6/i.test(msg)) return new Error(tx("Mật khẩu cần ít nhất 6 ký tự"));
   if (/not authorized|error sending/i.test(msg)) return new Error(tx("Chưa gửi được thư tới email này. Kiểm tra lại địa chỉ, hoặc thử lại sau ít phút."));
   if (/rate|seconds|too many/i.test(msg)) return new Error(tx("Thao tác hơi nhiều — đợi một chút rồi thử lại"));
@@ -489,23 +490,30 @@ export async function sendReset(email: string) {
   if (error) throw authError(error.message);
 }
 
-/** Trang mở từ link trong email (Safari): đọc phiên từ #access_token… */
-export async function sessionFromUrlHash(): Promise<{ ok: boolean; type: string | null; error: string | null }> {
+/** Đọc link trong email (#access_token… hoặc #error…) rồi gỡ mã khỏi thanh địa chỉ. Không đụng tới phiên đang đăng nhập. */
+export function readEmailLink(): { tokens: { access_token: string; refresh_token: string } | null; error: string | null } {
   const h = new URLSearchParams(window.location.hash.slice(1));
   const q = new URLSearchParams(window.location.search);
   const err = h.get('error_description') || q.get('error_description');
-  if (err) return { ok: false, type: null, error: err.replace(/\+/g, ' ') };
+  if (err) return { tokens: null, error: err.replace(/\+/g, ' ') };
   const access_token = h.get('access_token');
   const refresh_token = h.get('refresh_token');
-  if (!access_token || !refresh_token) return { ok: false, type: null, error: null };
-  const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+  if (!access_token || !refresh_token) return { tokens: null, error: null };
   history.replaceState(null, '', window.location.pathname);
-  return { ok: !error, type: h.get('type'), error: error?.message ?? null };
+  return { tokens: { access_token, refresh_token }, error: null };
 }
 
-export async function setNewPassword(password: string) {
-  const { error } = await supabase.auth.updateUser({ password });
-  if (error) throw authError(error.message);
+/** Mở phiên tạm từ link đặt lại mật khẩu. Trả về hàm lưu mật khẩu mới, null nếu link không dùng được. */
+export async function openResetLink(tokens: { access_token: string; refresh_token: string }): Promise<((password: string) => Promise<void>) | null> {
+  const client = linkClient();
+  const { error } = await client.auth.setSession(tokens);
+  if (error) return null;
+  return async (password) => {
+    const { error: failed } = await client.auth.updateUser({ password });
+    if (failed) throw authError(failed.message);
+    // đổi mật khẩu thì mọi máy đang đăng nhập tài khoản đó phải đăng nhập lại
+    try { await client.auth.signOut(); } catch { /* mật khẩu đã đổi xong */ }
+  };
 }
 
 /** Xoá toàn bộ dữ liệu thuộc tài khoản trên máy (máy, ảnh, giá, nhật ký, wishlist, cuộn film, cài đặt đồng bộ) */

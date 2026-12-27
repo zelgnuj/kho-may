@@ -602,6 +602,7 @@ export const en: Record<string, string> = {
   "Máy trước": "Previous camera",
   "máy:": "cameras:",
   "Mật khẩu": "Password",
+  "Mật khẩu mới phải khác mật khẩu cũ": "The new password must be different from the old one",
   "Mật khẩu cần ít nhất 6 ký tự": "Password needs at least 6 characters",
   "Mật khẩu mới": "New password",
   "mẫu": "models",

@@ -462,7 +462,7 @@ export const NETWORK_MSG = () => tx("Không kết nối được máy chủ đ�
 function authError(msg: string): Error {
   if (!msg || isNetworkError(msg)) return new Error(NETWORK_MSG());
   if (/invalid login credentials/i.test(msg)) return new Error(tx("Sai email hoặc mật khẩu"));
-  if (/email not confirmed/i.test(msg)) return new Error(tx("Email chưa được xác nhận. Mở thư Camera Cabinet gửi, bấm link, rồi đăng nhập lại. Không thấy thư thì xem mục Spam."));
+  if (/email not confirmed/i.test(msg)) return new Error(tx("Email chưa được xác nhận. Mở thư Camera Cabinet gửi, bấm link, rồi đăng nhập lại. Không thấy thư thì tìm trong Thư rác (Spam)."));
   if (/already registered|already exists/i.test(msg)) return new Error(tx("Email này đã có tài khoản — chuyển sang Đăng nhập"));
   if (/different from the old/i.test(msg)) return new Error(tx("Mật khẩu mới phải khác mật khẩu cũ"));
   if (/password should be|at least 6/i.test(msg)) return new Error(tx("Mật khẩu cần ít nhất 6 ký tự"));

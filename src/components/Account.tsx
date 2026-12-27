@@ -97,7 +97,7 @@ export function AuthForm() {
         const needConfirm = await signUp(mail, password);
         if (needConfirm) {
           setMode('in');
-          setInfo(tx("Đã gửi thư xác nhận tới {0}. Mở thư, bấm link xác nhận (mở trong Safari cũng được), rồi quay lại đây bấm Đăng nhập. Không thấy thư thì xem mục Spam.", mail));
+          setInfo(tx("Đã gửi thư xác nhận tới {0}. Mở thư, bấm link xác nhận (mở trong Safari cũng được), rồi quay lại đây bấm Đăng nhập.", mail));
         } else toast(tx("Đã tạo tài khoản · đang đồng bộ"));
       } else {
         await signIn(mail, password);
@@ -109,7 +109,7 @@ export function AuthForm() {
   const forgot = async () => {
     if (!okEmail) { setErr(tx("Nhập email trước, rồi bấm Quên mật khẩu")); return; }
     setBusy(true); setErr(''); setInfo('');
-    try { await sendReset(mail); setInfo(tx("Đã gửi link đặt lại mật khẩu tới {0}. Mở link, đặt mật khẩu mới, rồi quay lại app đăng nhập. Không thấy thư thì xem mục Spam.", mail)); }
+    try { await sendReset(mail); setInfo(tx("Đã gửi link đặt lại mật khẩu tới {0}. Mở link, đặt mật khẩu mới, rồi quay lại app đăng nhập.", mail)); }
     catch (x) { setErr(x instanceof Error ? (isNetworkError(x.message) ? NETWORK_MSG() : x.message) : tx("Không gửi được")); }
     finally { setBusy(false); }
   };
@@ -134,7 +134,12 @@ export function AuthForm() {
       </button>
       {mode === 'in' && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start', padding: 0 }} disabled={busy} onClick={forgot}>{tx("Quên mật khẩu?")}</button>}
       {err && <p className="down" style={{ fontSize: 13, lineHeight: 1.5 }}>{err}</p>}
-      {info && <p className="info-box">{info}</p>}
+      {info && (
+        <div className="info-box" role="status" style={{ display: 'grid', gap: 8 }}>
+          <p>{info}</p>
+          <p><strong>{tx("Không thấy thư? Tìm trong Thư rác (Spam), chuyển thư về Hộp thư đến rồi bấm link.")}</strong></p>
+        </div>
+      )}
       <p className="muted" style={{ fontSize: 12, lineHeight: 1.55 }}>{tx("Dữ liệu đang có trên máy này sẽ được đưa lên tài khoản ngay sau khi đăng nhập.")}{' '}<Link to="/quyen-rieng-tu" className="text-link">{tx("Quyền riêng tư")}</Link></p>
     </div>
   );

@@ -144,7 +144,7 @@ test('không gửi được thư xác nhận: báo rõ, không tạo tài khoả
   expect(server.accounts.size).toBe(0);
   server.failMail = false;
   await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
-  await expect(page.locator('.info-box')).toContainText('xem mục Spam');
+  await expect(page.locator('.info-box')).toContainText('Tìm trong Thư rác (Spam)');
   await ctx.close();
 });
 

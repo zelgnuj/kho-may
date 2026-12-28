@@ -51,7 +51,8 @@ test('mở máy: ảnh phóng to từ danh sách, quay lại thì thu về; đ�
 test('đi tới đi lui thật nhanh: dừng đúng trang cuối, không kẹt', async ({ page }) => {
   await mockApis(page);
   await importSample(page);
-  const id = (await idb<{ id: string }>(page, 'cameras'))[0].id;
+  // máy đã bán không có trong danh sách, và mã máy ngẫu nhiên nên không lấy đại máy đầu tiên
+  const id = (await idb<{ id: string; status: string }>(page, 'cameras')).find((c) => c.status === 'owned')!.id;
   await page.goto('/');
   await expect(page.locator('.grid .card')).toHaveCount(3);
   await page.evaluate(async (to) => {

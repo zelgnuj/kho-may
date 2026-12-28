@@ -158,7 +158,7 @@ function StockRow({ label, stock, onPick }: { label: string; stock: FilmStock | 
         <span className={'kind-dot k-' + (stock?.kind ?? 'color')} />
         <span className="pick-name"><span>{label}</span>{stock && <span className="pick-meta">{KIND_LABEL[stock.kind]}{stock.note ? ` · ${stock.note}` : ''}</span>}</span>
       </span>
-      {stock && <span className="mono muted" style={{ fontSize: 12 }}>ISO {stock.iso}</span>}
+      {stock && <span className="mono muted" style={{ fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>ISO {stock.iso}</span>}
     </button>
   );
 }

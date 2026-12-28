@@ -111,3 +111,32 @@ test('Film trên thanh điều hướng; ghi cuộn cũ, sửa cuộn, chụp xo
   rolls = await idb(page, 'rolls');
   expect(rolls.length).toBe(2);
 });
+
+test('danh sách film: Fuji 100, Rosfilm, Yes!Star tìm là ra; tên trống hãng không bị đoán bừa', async ({ page }) => {
+  await importSample(page);
+  const xa = (await idb<{ id: string; model: string }>(page, 'cameras')).find((c) => c.model === 'XA')!;
+  await page.goto(`/may/${xa.id}`);
+  await page.getByRole('button', { name: '+ Lắp film vào máy này' }).click();
+  const rows = page.locator('[aria-label="Danh sách film"] .pick-row');
+  const names = rows.locator('.pick-name > span:first-child');
+  // không có hai dòng trùng tên
+  const all = await names.allTextContents();
+  expect(all.length).toBeGreaterThan(150);
+  expect(new Set(all.map((n) => n.toLowerCase())).size).toBe(all.length);
+
+  const search = page.getByLabel('Tìm film');
+  await search.fill('fuji 100');
+  for (const n of ['Fujicolor 100', 'Industrial 100', 'Superia 100', 'Reala 100', 'Sensia 100', 'Acros 100 II']) await expect(names.filter({ hasText: `Fujifilm ${n}` }).first()).toBeVisible();
+  await search.fill('yes star');
+  await expect(rows).toHaveCount(2);
+  // gõ mỗi số thì là film tự nhập, không thành Rosfilm
+  await search.fill('400');
+  await page.getByRole('button', { name: 'Dùng “400”' }).click();
+  await expect(page.locator('.film-picked')).toContainText('Film tự nhập');
+  await page.locator('.film-picked').click();
+  await page.getByLabel('Tìm film').fill('rosfilm');
+  await rows.first().click();
+  await expect(page.locator('.film-picked')).toContainText('Rosfilm 400');
+  await page.getByRole('button', { name: 'Lắp film', exact: true }).click();
+  await expect(page.locator('.film-card')).toContainText('Rosfilm 400');
+});

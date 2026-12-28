@@ -62,7 +62,9 @@ test('đi tới đi lui thật nhanh: dừng đúng trang cuối, không kẹt',
     go('/'); await wait(120);
     while (!document.querySelector(`a[href="/may/${to}"]`)) await wait(10); // máy chạy test bận thì danh sách hiện chậm
     go(`/may/${to}`); await wait(20);
-    history.back(); await wait(40);
+    // lùi chạy ngầm: phải đợi lùi xong rồi mới tiến, không thì lệnh tiến bị bỏ qua khi máy bận
+    const back = new Promise((r) => addEventListener('popstate', r, { once: true }));
+    history.back(); await back; await wait(20);
     history.forward();
   }, id);
   await expect(page).toHaveURL(new RegExp(`/may/${id}$`));

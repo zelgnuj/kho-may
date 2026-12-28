@@ -104,3 +104,22 @@ test('bàn phím iPhone mở: sheet chọn máy co lại nằm trên bàn phím,
   await page.evaluate(() => (window as unknown as { __kb: (h: number, top: number) => void }).__kb(window.innerHeight, 0));
   await expect(page.locator('.sheet-backdrop')).not.toHaveAttribute('style', /height/);
 });
+
+test('chọn film: cuộn danh sách thì ô tìm vẫn ở trên, gõ tiếp thì về đầu kết quả', async ({ page }) => {
+  await page.getByRole('button', { name: 'Làm nhanh' }).click();
+  await page.getByRole('button', { name: /Lắp film/ }).click();
+  await page.getByRole('dialog').getByRole('option', { name: /R1/ }).click();
+  const search = page.getByLabel('Tìm film');
+  const sheet = page.locator('.sheet-backdrop:not(.leaving) .sheet');
+  await search.fill('fuji');
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await sheet.evaluate((el) => el.scrollTo(0, 900));
+  const head = (await sheet.locator('.sheet-head').boundingBox())!, box = (await search.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+  expect(box.y).toBeLessThan(head.y + head.height + 30);
+  await search.pressSequentially(' 1');
+  await expect.poll(() => sheet.evaluate((el) => el.scrollTop)).toBe(0);
+  // phần dưới bảng (sau bàn phím trong suốt của iPhone) được phủ kín, không lộ trang phía sau
+  const under = await page.locator('.sheet-backdrop:not(.leaving)').evaluate((el) => { const c = getComputedStyle(el, '::after'); return [c.backgroundColor, parseFloat(c.height) > 300]; });
+  expect(under).toEqual(['rgb(21, 20, 19)', true]);
+});

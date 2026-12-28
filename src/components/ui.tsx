@@ -69,6 +69,9 @@ export function Sheet({ open, onClose, title, children, tall }: { open: boolean;
   );
 }
 
+/** Gõ tìm trong sheet khi đang cuộn dở: về đầu để thấy kết quả đầu tiên (ô tìm dính ở trên nên trình duyệt không tự cuộn) */
+export const sheetToTop = (el: HTMLElement) => { el.closest('.sheet')?.scrollTo(0, 0); };
+
 /** Sheet vừa đóng: bản sao đang trượt xuống. Mở sheet khác ngay sau đó thì bỏ bản sao và không làm mờ nền lại. */
 let leaving: { el: HTMLElement; at: number } | null = null;
 

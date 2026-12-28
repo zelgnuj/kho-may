@@ -10,7 +10,8 @@ import {
 } from '../lib/filmStocks';
 import { changedFields } from '../lib/merge';
 import { toast } from '../lib/toast';
-import { DateInput, MoneyInput, Segmented, Sheet } from './ui';
+import { IconSearch } from './Icons';
+import { DateInput, MoneyInput, Segmented, Sheet, sheetToTop } from './ui';
 import { tx } from '../lib/i18n';
 
 /** 0.667 → "⅔", -1.333 → "-1⅓", 1 → "+1" */
@@ -121,7 +122,10 @@ function StockPicker({ formats, onPick }: { formats: string[] | null | undefined
   const list = useMemo(() => searchStocks(q, FILM_STOCKS.filter((s) => fits(s) && (kind === 'all' || s.kind === kind))), [q, kind, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Tìm film: Portra, HP5, 400…")} aria-label={tx("Tìm film")} />
+      <label className="search sheet-search">
+        <IconSearch size={18} />
+        <input type="search" value={q} onChange={(e) => { setQ(e.target.value); sheetToTop(e.currentTarget); }} placeholder={tx("Tìm film: Portra, HP5, 400…")} aria-label={tx("Tìm film")} />
+      </label>
       {kinds.length > 1 && (
         <div className="chips" style={{ padding: 0 }} role="group" aria-label={tx("Loại film")}>
           {(['all', ...kinds] as KindFilter[]).map((k) => (

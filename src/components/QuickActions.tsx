@@ -9,7 +9,7 @@ import { toast } from '../lib/toast';
 import { LoadFilmSheet } from './Film';
 import { LoanSheet } from './Loan';
 import { IconCamera, IconCheck, IconFilm, IconHandshake, IconHeart, IconPlus, IconSearch } from './Icons';
-import { CameraThumb, Sheet } from './ui';
+import { CameraThumb, Sheet, sheetToTop } from './ui';
 import { tx } from '../lib/i18n';
 
 type Step = null | 'menu' | 'photo-pick' | 'film-pick' | 'loan-pick';
@@ -116,7 +116,7 @@ export function CameraChooser({ open, title, onClose, onPick, extra, filmOnly, s
     <Sheet open={open} onClose={() => { setQ(''); onClose(); }} title={title} tall>
       <label className="search sheet-search">
         <IconSearch size={18} />
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Tìm máy…")} aria-label={tx("Tìm máy trong kho")} />
+        <input type="search" value={q} onChange={(e) => { setQ(e.target.value); sheetToTop(e.currentTarget); }} placeholder={tx("Tìm máy…")} aria-label={tx("Tìm máy trong kho")} />
       </label>
       {extra}
       <div className="rows pick-list" role="listbox" aria-multiselectable={picked ? true : undefined} aria-label={tx("Chọn máy")}>

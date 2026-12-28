@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { canonicalBrand, findModel, searchBrands, searchModels, squash, useCatalogVersion } from '../lib/catalog';
 import type { CatalogModel } from '../lib/catalogTypes';
 import { category, lensTitle } from '../lib/specs';
-import { Segmented, Sheet } from './ui';
+import { Segmented, Sheet, sheetToTop } from './ui';
 import { tx } from '../lib/i18n';
 
 type Media = 'all' | 'film' | 'digital';
@@ -56,7 +56,7 @@ export function ModelPicker({ brand, model, ownBrands, onChange }: {
       </div>
 
       <Sheet open={open === 'brand'} onClose={close} title={tx("Chọn hãng")} tall>
-        <input className="input" type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Tìm hãng, ví dụ Olympus")} aria-label={tx("Tìm hãng")} autoCapitalize="words" />
+        <input className="input sheet-search" type="search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); sheetToTop(e.currentTarget); }} placeholder={tx("Tìm hãng, ví dụ Olympus")} aria-label={tx("Tìm hãng")} autoCapitalize="words" />
         {!q.trim() && own.length > 0 && (
           <>
             <div className="h-mono pick-head">{tx("TRONG KHO CỦA BẠN")}</div>
@@ -80,7 +80,7 @@ export function ModelPicker({ brand, model, ownBrands, onChange }: {
       </Sheet>
 
       <Sheet open={open === 'model'} onClose={close} title={brand ? tx("Chọn mẫu · {0}", brand) : tx("Chọn mẫu")} tall>
-        <input className="input" type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={brand ? tx("Tìm trong {0}", brand) : tx("Tìm tên máy, ví dụ Olympus XA")} aria-label={tx("Tìm mẫu")} />
+        <input className="input sheet-search" type="search" autoFocus value={q} onChange={(e) => { setQ(e.target.value); sheetToTop(e.currentTarget); }} placeholder={brand ? tx("Tìm trong {0}", brand) : tx("Tìm tên máy, ví dụ Olympus XA")} aria-label={tx("Tìm mẫu")} />
         <Segmented<Media> value={media} onChange={setMedia} label={tx("Loại")} options={[{ value: 'all', label: tx("Tất cả") }, { value: 'film', label: 'Film' }, { value: 'digital', label: tx("Máy số") }]} />
         {brand && !libBrand && !q.trim() && <p className="muted" style={{ fontSize: 13 }}>{tx("Thư viện chưa có máy của hãng “")}{brand}{tx("”. Gõ tên mẫu để dùng tên tự nhập.")}</p>}
         {nearModels && <p className="muted" style={{ fontSize: 13 }}>{tx("Không có tên nào đúng như vậy. Ý bạn là:")}</p>}
